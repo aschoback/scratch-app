@@ -38,6 +38,7 @@ export class GitHub {
     try {
       const res = await this.req(dir, { query: this.ref() });
       const items = await res.json();
+      if (!Array.isArray(items)) throw Object.assign(new Error(`"${dir}" in ${this.owner}/${this.repo} is a file, not a folder. Is Settings pointing at the right repo?`), { status: 0 });
       return items.filter(i => i.type === 'file' && i.name.endsWith('.md'))
         .map(({ name, path, sha }) => ({ name, path, sha }));
     } catch (e) {
@@ -89,6 +90,7 @@ export class GitHub {
       ? `Can't find ${this.owner}/${this.repo} with this token. Check the owner and repo names, and that the token's repository access includes this repo.`
       : `GitHub said ${res.status}.`);
     const json = await res.json();
+    if (!json.private) throw new Error(`${this.owner}/${this.repo} is public, so anyone could read your drafts. Use your private drafts repo (usually "drafts").`);
     if (json.permissions && !json.permissions.push) throw new Error('Your GitHub account can read this repo but not write to it.');
 
     // Can the token read files? (Needs Contents permission.)
