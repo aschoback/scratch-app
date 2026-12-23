@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@milkdown/crepe@7.26.1/lib/theme/common/style.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@milkdown/crepe@7.26.1/lib/theme/frame/style.css" media="(prefers-color-scheme: light)">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@milkdown/crepe@7.26.1/lib/theme/frame-dark/style.css" media="(prefers-color-scheme: dark)">
+  <link rel="preload" href="fonts/PaperMono.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.js"></script>
 </head>
@@ -36,6 +37,11 @@
     </header>
     <ul id="list"></ul>
     <footer>
+      <div class="row choice" role="group" aria-label="Writing font">
+        <span class="label">Font</span>
+        <button class="text-btn font-btn" data-font="mono" aria-pressed="true">Paper Mono</button>
+        <button class="text-btn font-btn" data-font="serif" aria-pressed="false">Serif</button>
+      </div>
       <div class="row">
         <button id="slop-btn" class="text-btn" aria-pressed="false" title="Underline AI clichés with Slop Sans (⌘⌥S)">Slop check: off</button>
       </div>

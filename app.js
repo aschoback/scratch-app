@@ -34,6 +34,17 @@ function setSlop(on) {
 }
 setSlop(localStorage.getItem(SLOP_KEY) === '1');
 
+// ---------- Writing font ----------
+const FONT_KEY = 'scratch-app:font';
+function setFont(name) {
+  if (name !== 'serif') name = 'mono';
+  document.body.dataset.font = name;
+  localStorage.setItem(FONT_KEY, name);
+  document.querySelectorAll('.font-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.font === name)));
+}
+setFont(localStorage.getItem(FONT_KEY));
+document.querySelectorAll('.font-btn').forEach(b => { b.onclick = () => setFont(b.dataset.font); });
+
 // ---------- State ----------
 let crepe = null;
 let current = null;        // draft record being edited
