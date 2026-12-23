@@ -342,7 +342,7 @@ function onEdit(md) {
   current.dirty = true;
   current.updated = Date.now();
   updateWords(md);
-  hideChromeWhileTyping();
+  if (ui.doc.contains(document.activeElement)) hideChromeWhileTyping(); // not for the editor's own tidy-up on blur
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flushSave, 300);
   scheduleSync(4000);
@@ -575,6 +575,21 @@ function showChrome() {
   chromeTimer = setTimeout(() => ui.chrome.classList.remove('typing'), 60);
 }
 addEventListener('mousemove', showChrome, { passive: true });
+
+// Scrolling down tucks the menu button and status away; they come back when you scroll up a little,
+// reach the top, or finish writing (the keyboard closes).
+let lastY = scrollY, upTravel = 0;
+addEventListener('scroll', () => {
+  const y = scrollY, max = document.documentElement.scrollHeight - innerHeight;
+  const dy = y - lastY;
+  lastY = y;
+  if (y <= 40) { upTravel = 0; showChrome(); return; }
+  if (dy > 0) { upTravel = 0; if (!ui.chrome.classList.contains('drawer-open')) hideChromeWhileTyping(); }
+  else if (dy < 0 && y < max - 4 && (upTravel -= dy) > 80) showChrome(); // not the bounce at the bottom
+}, { passive: true });
+ui.doc.addEventListener('focusout', () => setTimeout(() => {
+  if (!ui.doc.contains(document.activeElement)) showChrome();
+}, 150));
 addEventListener('touchstart', e => { if (!ui.doc.contains(e.target)) showChrome(); }, { passive: true });
 
 function toggleDrawer(open = !ui.chrome.classList.contains('drawer-open')) {

@@ -119,9 +119,9 @@ body[data-font="antislop"] #editor .milkdown .ProseMirror :is(p, h1, h2, h3, h4,
 }
 
 /* ---------- Floating chrome ---------- */
-.chrome { position: fixed; z-index: 20; transition: opacity .35s ease; }
-body.typing .chrome { opacity: 0; pointer-events: none; }
-body.drawer-open .chrome { opacity: 1; pointer-events: auto; }
+.chrome { position: fixed; z-index: 20; transition: opacity .35s ease, transform .35s ease; }
+body.typing .chrome { opacity: 0; pointer-events: none; transform: translateY(-8px); }
+body.drawer-open .chrome { opacity: 1; pointer-events: auto; transform: none; }
 
 .icon-btn {
   top: calc(env(safe-area-inset-top) + 14px); left: 14px;
