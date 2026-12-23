@@ -118,7 +118,11 @@ function contentsMsg(what) {
 
 // Turns a failed sync into a short status line that says what to fix.
 export function syncErrorMessage(e) {
-  if (!e || e.name === 'TypeError') return "Can't reach GitHub, will retry";
+  if (!e) return 'Unknown error';
+  // fetch() itself failing (offline, blocked, CORS) vs. a bug in the app: show the browser's own words.
+  const netMsgs = ['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.'];
+  if (e.name === 'TypeError' && netMsgs.includes(e.message)) return `Couldn't connect to GitHub (${e.message}), will retry`;
+  if (!e.status) return `App error: ${e.name}: ${e.message}`;
   switch (e.status) {
     case 401: return 'Token expired or revoked. Update it in Settings';
     case 403: return "Token can't save. Set Contents to Read and write";
