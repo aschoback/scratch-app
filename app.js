@@ -23,6 +23,17 @@ function loadGitHub() {
   } catch { return null; }
 }
 
+// ---------- Slop check ----------
+const SLOP_KEY = 'scratch-app:slop';
+function setSlop(on) {
+  document.body.classList.toggle('slop', on);
+  localStorage.setItem(SLOP_KEY, on ? '1' : '0');
+  const b = $('#slop-btn');
+  b.setAttribute('aria-pressed', String(on));
+  b.textContent = `Slop check: ${on ? 'on' : 'off'}`;
+}
+setSlop(localStorage.getItem(SLOP_KEY) === '1');
+
 // ---------- State ----------
 let crepe = null;
 let current = null;        // draft record being edited
@@ -326,11 +337,13 @@ $('#sync-btn').onclick = () => gh ? runSync() : openSettings();
 $('#delete-btn').onclick = deleteCurrent;
 $('#download-btn').onclick = download;
 $('#copy-btn').onclick = copyMarkdown;
+$('#slop-btn').onclick = () => setSlop(!document.body.classList.contains('slop'));
 
 addEventListener('keydown', e => {
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key === '\\') { e.preventDefault(); toggleDrawer(); }
   else if (mod && e.altKey && (e.key === 'n' || e.code === 'KeyN')) { e.preventDefault(); createDraft(); }
+  else if (mod && e.altKey && e.code === 'KeyS') { e.preventDefault(); setSlop(!document.body.classList.contains('slop')); }
   else if (mod && e.key === 's') { e.preventDefault(); flushSave().then(runSync); }
   else if (e.key === 'Escape' && ui.chrome.classList.contains('drawer-open') && !ui.settings.open) toggleDrawer(false);
 });

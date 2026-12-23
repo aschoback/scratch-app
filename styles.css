@@ -50,6 +50,25 @@ button { font: inherit; color: inherit; cursor: pointer; }
   #editor .milkdown .ProseMirror h2 { font-size: 24px; }
 }
 
+/* ---------- Slop check (Slop Sans, by Context.dev, SIL OFL: fonts/OFL.txt) ---------- */
+/* The font underlines stock AI phrases through contextual alternates. Only downloaded when switched on. */
+@font-face {
+  font-family: "Slop Sans";
+  src: url("fonts/SlopSans.woff2") format("woff2");
+  font-display: swap;
+}
+body.slop #editor .milkdown {
+  --crepe-font-default: "Slop Sans", var(--sans);
+  --crepe-font-title: "Slop Sans", var(--sans);
+}
+body.slop #editor .milkdown .ProseMirror,
+body.slop #editor .milkdown .ProseMirror :is(p, h1, h2, h3, h4, h5, h6, li, blockquote) {
+  font-family: "Slop Sans", var(--sans);
+  font-feature-settings: "calt" 1;
+  letter-spacing: normal;
+}
+#slop-btn[aria-pressed="true"] { color: var(--accent); }
+
 /* ---------- Floating chrome ---------- */
 .chrome { position: fixed; z-index: 20; transition: opacity .35s ease; }
 body.typing .chrome { opacity: 0; pointer-events: none; }
