@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>Scratch</title>
+  <meta name="theme-color" content="#fbfaf7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1b1b1a" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Scratch">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@milkdown/crepe@7.26.1/lib/theme/common/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@milkdown/crepe@7.26.1/lib/theme/frame/style.css" media="(prefers-color-scheme: light)">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@milkdown/crepe@7.26.1/lib/theme/frame-dark/style.css" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <button id="menu-btn" class="chrome icon-btn" aria-label="Drafts (Ctrl or Cmd + \)" title="Drafts (⌘\)">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+  </button>
+
+  <div id="status" class="chrome" data-state="local" role="status" aria-live="polite">
+    <span class="dot"></span><span class="label"></span><span class="sep">·</span><span id="words">0 words</span>
+  </div>
+
+  <div id="scrim"></div>
+  <aside id="drawer" aria-label="Drafts">
+    <header>
+      <span class="brand">Drafts</span>
+      <button id="new-btn" class="text-btn" title="New draft (⌘⌥N)">+ New</button>
+    </header>
+    <ul id="list"></ul>
+    <footer>
+      <div class="row">
+        <button id="copy-btn" class="text-btn">Copy markdown</button>
+        <button id="download-btn" class="text-btn">Download .md</button>
+        <button id="delete-btn" class="text-btn danger">Delete</button>
+      </div>
+      <div class="row muted">
+        <button id="sync-btn" class="text-btn" title="Sync now (⌘S)"><span id="sync-label">Not connected</span> ↻</button>
+        <button id="settings-btn" class="text-btn">Settings</button>
+      </div>
+    </footer>
+  </aside>
+
+  <main id="editor"></main>
+
+  <dialog id="settings">
+    <form id="settings-form" method="dialog">
+      <h2>Sync with GitHub</h2>
+      <p class="hint">Drafts save to <code>drafts/</code> and images to <code>images/</code> in a private repo. Claude Code can then read and edit the same files.</p>
+      <label>Owner <input name="owner" placeholder="your-github-username" required autocomplete="off" autocapitalize="off"></label>
+      <label>Repo <input name="repo" placeholder="drafts" required autocomplete="off" autocapitalize="off"></label>
+      <label>Branch <input name="branch" placeholder="main" autocomplete="off" autocapitalize="off"></label>
+      <label>Token <input name="token" type="password" placeholder="github_pat_…" required autocomplete="off"></label>
+      <p class="hint">Use a fine-grained token limited to this one repo, with <b>Contents: Read and write</b>. It stays in this browser only.</p>
+      <p id="settings-msg" class="msg"></p>
+      <div class="actions">
+        <button type="button" id="disconnect" class="text-btn danger" hidden>Disconnect</button>
+        <span class="spacer"></span>
+        <button value="cancel" formnovalidate class="text-btn">Cancel</button>
+        <button value="save" class="primary">Connect</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
