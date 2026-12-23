@@ -194,27 +194,35 @@ function refreshBar() {
 }
 
 function showBar(on) {
-  if (!touch) return;
+  if (!touch || ui.formatbar.hidden === !on) return;
   ui.formatbar.hidden = !on;
   document.body.classList.toggle('bar-open', on);
   if (on) { placeBar(); refreshBar(); setTimeout(revealCaret, 300); }
 }
 
 // Keep the bar on top of the on-screen keyboard (iOS overlays the keyboard instead of resizing the page).
+let placeFrame = 0, lastBottom = -1;
 function placeBar() {
-  const vv = window.visualViewport;
-  if (!vv || ui.formatbar.hidden) return;
-  const covered = Math.max(0, Math.round(innerHeight - (vv.height + vv.offsetTop)));
-  ui.formatbar.style.transform = covered ? `translateY(${-covered}px)` : '';
-  ui.formatbar.classList.toggle('over-keyboard', covered > 0);
-  // The editor scrolls the caret into view against the full window, which on iOS includes the part
-  // under the keyboard. Tell it which part is actually visible so the line you're typing stays above the bar.
-  const view = editorView();
-  if (view) {
-    const top = Math.round(vv.offsetTop) + 70;
-    const bottom = covered + ui.formatbar.offsetHeight + 24;
-    view.setProps({ scrollMargin: { top, bottom, left: 0, right: 0 }, scrollThreshold: { top, bottom, left: 0, right: 0 } });
-  }
+  cancelAnimationFrame(placeFrame);
+  placeFrame = requestAnimationFrame(() => {
+    const vv = window.visualViewport;
+    if (!vv || ui.formatbar.hidden) return;
+    const covered = Math.max(0, Math.round(innerHeight - (vv.height + vv.offsetTop)));
+    const t = covered ? `translateY(${-covered}px)` : '';
+    if (ui.formatbar.style.transform !== t) ui.formatbar.style.transform = t;
+    ui.formatbar.classList.toggle('over-keyboard', covered > 0);
+    // The editor scrolls the caret into view against the full window, which on iOS includes the part
+    // under the keyboard. Tell it how much is hidden (keyboard + bar), so the line you're typing stays
+    // above the bar. Only when that changes: updating it on every scroll makes the page jitter.
+    const keyboard = Math.max(0, Math.round(innerHeight - vv.height));
+    const bottom = keyboard + ui.formatbar.offsetHeight + 24;
+    const view = editorView();
+    if (view && Math.abs(bottom - lastBottom) > 8) {
+      lastBottom = bottom;
+      const m = { top: 70, bottom, left: 0, right: 0 };
+      view.setProps({ scrollMargin: m, scrollThreshold: m });
+    }
+  });
 }
 
 // Keeps the caret visible after the keyboard opens or the bar appears.
@@ -237,7 +245,13 @@ if (touch) {
     if (!ui.doc.contains(document.activeElement)) showBar(false);
   }, 150));
   document.addEventListener('selectionchange', refreshBar);
-  window.visualViewport?.addEventListener('resize', () => { placeBar(); setTimeout(revealCaret, 50); });
+  let lastVVHeight = window.visualViewport?.height;
+  window.visualViewport?.addEventListener('resize', () => {
+    placeBar();
+    const h = window.visualViewport.height;
+    if (Math.abs(h - lastVVHeight) > 100) setTimeout(revealCaret, 80); // keyboard opened or closed
+    lastVVHeight = h;
+  });
   window.visualViewport?.addEventListener('scroll', placeBar);
 }
 
@@ -583,6 +597,8 @@ addEventListener('scroll', () => {
   const y = scrollY, max = document.documentElement.scrollHeight - innerHeight;
   const dy = y - lastY;
   lastY = y;
+  // While you're writing, the page scrolls to follow the caret: leave the chrome hidden until you stop.
+  if (ui.doc.contains(document.activeElement)) { upTravel = 0; return; }
   if (y <= 40) { upTravel = 0; showChrome(); return; }
   if (dy > 0) { upTravel = 0; if (!ui.chrome.classList.contains('drawer-open')) hideChromeWhileTyping(); }
   else if (dy < 0 && y < max - 4 && (upTravel -= dy) > 80) showChrome(); // not the bounce at the bottom
@@ -590,7 +606,7 @@ addEventListener('scroll', () => {
 ui.doc.addEventListener('focusout', () => setTimeout(() => {
   if (!ui.doc.contains(document.activeElement)) showChrome();
 }, 150));
-addEventListener('touchstart', e => { if (!ui.doc.contains(e.target)) showChrome(); }, { passive: true });
+addEventListener('touchstart', e => { if (!ui.doc.contains(e.target) && !ui.formatbar.contains(e.target)) showChrome(); }, { passive: true });
 
 function toggleDrawer(open = !ui.chrome.classList.contains('drawer-open')) {
   ui.chrome.classList.toggle('drawer-open', open);
