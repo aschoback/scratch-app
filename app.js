@@ -247,7 +247,7 @@ async function runSync() {
       }
     }
   } catch (e) {
-    console.error(e);
+    console.error('Sync failed:', e);
     lastError = 'Sync failed';
     lastErrorDetail = syncErrorMessage(e);
     scheduleSync(30000);

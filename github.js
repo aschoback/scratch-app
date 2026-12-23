@@ -129,7 +129,7 @@ export function syncErrorMessage(e) {
     case 404: return "Can't find the repo. Check Settings";
     case 409: return 'Branch changed on GitHub, will retry';
     case 422: return 'GitHub refused the save (422), will retry';
-    default: return e.status ? `Sync failed (GitHub ${e.status}), will retry` : `Sync failed: ${e.message}`;
+    default: return `GitHub said ${e.status}: ${e.message}`;
   }
 }
 
