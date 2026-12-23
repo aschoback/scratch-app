@@ -86,6 +86,8 @@ async function openDraft(rec, { save = true } = {}) {
   crepe.on(l => l.markdownUpdated((_ctx, md) => onEdit(md)));
   await crepe.create();
   editorView()?.setProps({ handleTextInput: checklistShortcut });
+  lastMargin = -1;
+  if (touch) setEditorMargin();
   updateWords(rec.body);
   renderTags();
   renderList();
@@ -201,39 +203,33 @@ function showBar(on) {
   if (!touch || ui.formatbar.hidden === !on) return;
   ui.formatbar.hidden = !on;
   document.body.classList.toggle('bar-open', on);
-  if (on) { placeBar(); refreshBar(); setTimeout(revealCaret, 300); }
+  if (on) { placeBar(); refreshBar(); }
 }
 
-// Keep the bar on top of the on-screen keyboard (iOS overlays the keyboard instead of resizing the page).
-let placeFrame = 0, lastBottom = -1;
+// Keep the bar on top of the on-screen keyboard (iOS lays the keyboard over the page).
+// That is all it does: scrolling to the caret is left to the browser.
+let placeFrame = 0;
 function placeBar() {
   cancelAnimationFrame(placeFrame);
   placeFrame = requestAnimationFrame(() => {
     const vv = window.visualViewport;
     if (!vv || ui.formatbar.hidden) return;
     const covered = Math.max(0, Math.round(innerHeight - (vv.height + vv.offsetTop)));
-    const t = covered ? `translateY(${-covered}px)` : '';
-    if (ui.formatbar.style.transform !== t) ui.formatbar.style.transform = t;
+    ui.formatbar.style.transform = covered ? `translateY(${-covered}px)` : '';
     ui.formatbar.classList.toggle('over-keyboard', covered > 0);
-    // The editor scrolls the caret into view against the full window, which on iOS includes the part
-    // under the keyboard. Tell it how much is hidden (keyboard + bar), so the line you're typing stays
-    // above the bar. Only when that changes: updating it on every scroll makes the page jitter.
-    const keyboard = Math.max(0, Math.round(innerHeight - vv.height));
-    const bottom = keyboard + ui.formatbar.offsetHeight + 24;
-    const view = editorView();
-    if (view && Math.abs(bottom - lastBottom) > 8) {
-      lastBottom = bottom;
-      const m = { top: 70, bottom, left: 0, right: 0 };
-      view.setProps({ scrollMargin: m, scrollThreshold: m });
-    }
   });
 }
 
-// Keeps the caret visible after the keyboard opens or the bar appears.
-function revealCaret() {
-  const view = editorView();
-  if (!view || !view.hasFocus()) return;
-  view.dispatch(view.state.tr.scrollIntoView());
+// So the line you're typing stays above the keyboard and the bar. Set when the keyboard opens or
+// closes only, never while you type.
+let lastMargin = -1;
+function setEditorMargin() {
+  const view = editorView(), vv = window.visualViewport;
+  if (!view || !vv) return;
+  const bottom = Math.round(Math.max(0, innerHeight - vv.height) / 50) * 50 + 70;
+  if (bottom === lastMargin) return;
+  lastMargin = bottom;
+  view.setProps({ scrollMargin: { top: 70, bottom, left: 0, right: 0 }, scrollThreshold: { top: 70, bottom, left: 0, right: 0 } });
 }
 
 if (touch) {
@@ -249,13 +245,7 @@ if (touch) {
     if (!ui.doc.contains(document.activeElement)) showBar(false);
   }, 150));
   document.addEventListener('selectionchange', refreshBar);
-  let lastVVHeight = window.visualViewport?.height;
-  window.visualViewport?.addEventListener('resize', () => {
-    placeBar();
-    const h = window.visualViewport.height;
-    if (Math.abs(h - lastVVHeight) > 100) setTimeout(revealCaret, 80); // keyboard opened or closed
-    lastVVHeight = h;
-  });
+  window.visualViewport?.addEventListener('resize', () => { placeBar(); setEditorMargin(); });
   window.visualViewport?.addEventListener('scroll', placeBar);
 }
 
@@ -360,7 +350,6 @@ function onEdit(md) {
   current.dirty = true;
   current.updated = Date.now();
   updateWords(md);
-  if (ui.doc.contains(document.activeElement)) hideChromeWhileTyping(); // not for the editor's own tidy-up on blur
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flushSave, 300);
   scheduleSync(4000);
@@ -382,7 +371,7 @@ async function flushSave() {
       return { ...c };
     });
   }
-  renderList();
+  if (ui.chrome.classList.contains('drawer-open')) renderList();
 }
 
 function updateWords(md = '') {
@@ -592,25 +581,25 @@ function showChrome() {
   clearTimeout(chromeTimer);
   chromeTimer = setTimeout(() => ui.chrome.classList.remove('typing'), 60);
 }
-addEventListener('mousemove', showChrome, { passive: true });
-
-// Scrolling down tucks the menu button and status away; they come back when you scroll up a little,
-// reach the top, or finish writing (the keyboard closes).
-let lastY = scrollY, upTravel = 0;
+// Two simple rules for the menu button and status:
+//  - writing (the cursor is in the draft): they fade away, and come back when you stop.
+//  - reading: scrolling down hides them, scrolling up or reaching the top brings them back.
+const writing = () => ui.doc.contains(document.activeElement);
+if (touch) {
+  ui.doc.addEventListener('focusin', hideChromeWhileTyping);
+  ui.doc.addEventListener('focusout', () => setTimeout(() => { if (!writing()) showChrome(); }, 150));
+} else {
+  ui.doc.addEventListener('keydown', hideChromeWhileTyping);
+  addEventListener('mousemove', showChrome, { passive: true });
+}
+let lastY = scrollY;
 addEventListener('scroll', () => {
-  const y = scrollY, max = document.documentElement.scrollHeight - innerHeight;
-  const dy = y - lastY;
+  const y = scrollY, dy = y - lastY;
   lastY = y;
-  // While you're writing, the page scrolls to follow the caret: leave the chrome hidden until you stop.
-  if (ui.doc.contains(document.activeElement)) { upTravel = 0; return; }
-  if (y <= 40) { upTravel = 0; showChrome(); return; }
-  if (dy > 0) { upTravel = 0; if (!ui.chrome.classList.contains('drawer-open')) hideChromeWhileTyping(); }
-  else if (dy < 0 && y < max - 4 && (upTravel -= dy) > 80) showChrome(); // not the bounce at the bottom
+  if (writing() || ui.chrome.classList.contains('drawer-open')) return;
+  if (y <= 40 || dy < -6) showChrome();
+  else if (dy > 6) hideChromeWhileTyping();
 }, { passive: true });
-ui.doc.addEventListener('focusout', () => setTimeout(() => {
-  if (!ui.doc.contains(document.activeElement)) showChrome();
-}, 150));
-addEventListener('touchstart', e => { if (!ui.doc.contains(e.target) && !ui.formatbar.contains(e.target)) showChrome(); }, { passive: true });
 
 function toggleDrawer(open = !ui.chrome.classList.contains('drawer-open')) {
   ui.chrome.classList.toggle('drawer-open', open);

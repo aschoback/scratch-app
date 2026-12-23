@@ -21,7 +21,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); }
 html { overflow-x: hidden; overscroll-behavior-x: none; }
-body { font-family: var(--ui); -webkit-font-smoothing: antialiased; overflow-x: clip; overscroll-behavior-x: none; width: 100%; max-width: 100vw; touch-action: pan-y; }
+body { font-family: var(--ui); -webkit-font-smoothing: antialiased; overflow-x: clip; overscroll-behavior-x: none; width: 100%; max-width: 100vw; }
 button { font: inherit; color: inherit; cursor: pointer; }
 
 /* ---------- Editor ---------- */
