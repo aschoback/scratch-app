@@ -55,6 +55,35 @@ export function splitFrontmatter(text) {
 export function joinFrontmatter(rec) {
   return (rec.frontmatter || '') + (rec.body || '');
 }
+// Tags live in the front matter as `tags: [a, b]` (a YAML block list is read too).
+const TAGS_LINE = /^tags:[ \t]*(.*)$/m;
+export function tagsOf(frontmatter) {
+  const fm = frontmatter || '';
+  const m = fm.match(TAGS_LINE);
+  if (!m) return [];
+  let raw = m[1].trim();
+  if (!raw) { // block list: "tags:" followed by "  - a" lines
+    const after = fm.slice(m.index + m[0].length).split(/\r?\n/).slice(1);
+    const items = [];
+    for (const l of after) { const i = l.match(/^\s*-\s*(.*)$/); if (!i) break; items.push(i[1]); }
+    raw = items.join(',');
+  }
+  return [...new Set(raw.replace(/^\[|\]$/g, '').split(',')
+    .map(t => t.trim().replace(/^["']|["']$/g, '').trim()).filter(Boolean))];
+}
+export function cleanTag(t) {
+  return t.replace(/[\[\]{},:#"'`]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 30);
+}
+export function withTags(frontmatter, tags) {
+  let fm = frontmatter || '';
+  // Drop the old tags key (and its block list items, if any).
+  fm = fm.replace(/^tags:[ \t]*\r?\n(?:[ \t]*-.*\r?\n)*/m, '').replace(/^tags:.*\r?\n/m, '');
+  const line = tags.length ? `tags: [${tags.join(', ')}]\n` : '';
+  if (!fm) return line ? `---\n${line}---\n` : '';
+  fm = fm.replace(/\r?\n---\r?\n?$/, `\n${line}---\n`).replace(/^---\r?\n---\r?\n$/, '');
+  return fm;
+}
+
 export function titleOf(body) {
   const line = (body || '').split('\n').map(l => l.trim()).find(l => l && !l.startsWith('!['));
   if (!line) return 'Untitled';

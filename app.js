@@ -2,16 +2,22 @@ import { Crepe } from 'https://esm.sh/@milkdown/crepe@7.26.1';
 import { GitHub, syncErrorMessage } from './github.js';
 import {
   drafts, blobs, sync, newDraft, titleOf, joinFrontmatter, rid,
-  compressImage, blobToB64, blobToDataURL,
+  compressImage, blobToB64, blobToDataURL, tagsOf, withTags, cleanTag,
 } from './store.js';
 
 const $ = s => document.querySelector(s);
 const ui = {
-  editor: $('#editor'), drawer: $('#drawer'), list: $('#list'), scrim: $('#scrim'),
+  editor: $('#editor'), doc: $('#doc'), tagbar: $('#tagbar'), tagFilter: $('#tag-filter'),
+  formatbar: $('#formatbar'), imageInput: $('#image-input'), drawer: $('#drawer'), list: $('#list'), scrim: $('#scrim'),
   menuBtn: $('#menu-btn'), newBtn: $('#new-btn'), status: $('#status'), words: $('#words'),
   settings: $('#settings'), form: $('#settings-form'), formMsg: $('#settings-msg'),
   syncLabel: $('#sync-label'), chrome: document.body,
 };
+
+// Phones and tablets get a formatting bar above the keyboard instead of the floating
+// selection toolbar, which fights the system's own text menu there.
+const touch = matchMedia('(hover: none) and (pointer: coarse)').matches;
+document.body.classList.toggle('touch', touch);
 
 // ---------- Settings ----------
 const CFG_KEY = 'scratch-app:github';
@@ -57,23 +63,261 @@ async function openDraft(rec, { save = true } = {}) {
   clearTimeout(saveTimer);
   current = rec;
   localStorage.setItem('scratch-app:last', rec.id);
-  ui.editor.innerHTML = '';
+  ui.doc.innerHTML = '';
   crepe = new Crepe({
-    root: ui.editor,
+    root: ui.doc,
     defaultValue: rec.body || '',
     features: {
       [Crepe.Feature.CodeMirror]: false,
       [Crepe.Feature.Latex]: false,
+      [Crepe.Feature.Toolbar]: !touch,
     },
     featureConfigs: {
       [Crepe.Feature.Placeholder]: { text: 'Start writing…', mode: 'doc' },
+      // The drawn cursor hides the native caret and selection handles on phones.
+      [Crepe.Feature.Cursor]: { virtual: !touch },
       [Crepe.Feature.ImageBlock]: { onUpload: uploadImage, proxyDomURL: displayImage },
     },
   });
   crepe.on(l => l.markdownUpdated((_ctx, md) => onEdit(md)));
   await crepe.create();
+  editorView()?.setProps({ handleTextInput: checklistShortcut });
   updateWords(rec.body);
+  renderTags();
   renderList();
+  refreshBar();
+}
+
+// ---------- Editor commands (used by the formatting bar and shortcuts) ----------
+const editorView = () => { try { return crepe?.editor.ctx.get('editorView'); } catch { return null; } };
+function run(name, payload) {
+  if (!crepe) return;
+  crepe.editor.action(ctx => ctx.get('commands').call(name, payload));
+  refreshBar();
+}
+
+// Google Docs style: "[] " (or "[x] ") at the start of a line starts a checklist.
+function checklistShortcut(view, from, to, text) {
+  if (text !== ' ') return false;
+  const { $from } = view.state.selection;
+  if ($from.parent.type.name !== 'paragraph') return false;
+  const m = $from.parent.textBetween(0, $from.parentOffset, null, '\ufffc').match(/^\[([ xX]?)\]$/);
+  if (!m) return false;
+  const inItem = $from.depth >= 2 && $from.node(-1).type.name === 'list_item';
+  if (inItem && $from.node(-1).attrs.checked != null) return false;
+  const checked = m[1].toLowerCase() === 'x';
+  let tr = view.state.tr.delete($from.start(), to);
+  if (inItem) {
+    const pos = $from.before(-1);
+    tr = tr.setNodeMarkup(pos, undefined, { ...$from.node(-1).attrs, checked });
+    view.dispatch(tr);
+  } else {
+    view.dispatch(tr);
+    run('ToggleTaskList');
+    if (checked) setChecked(true);
+  }
+  refreshBar();
+  return true;
+}
+
+function setChecked(checked) {
+  const view = editorView();
+  const { $from } = view.state.selection;
+  for (let d = $from.depth; d > 0; d--) {
+    const node = $from.node(d);
+    if (node.type.name === 'list_item') {
+      view.dispatch(view.state.tr.setNodeMarkup($from.before(d), undefined, { ...node.attrs, checked }));
+      return;
+    }
+  }
+}
+
+function blockState() {
+  const view = editorView();
+  if (!view) return {};
+  const { state } = view;
+  const { $from, from, to, empty } = state.selection;
+  const has = name => {
+    const type = state.schema.marks[name];
+    if (!type) return false;
+    return empty ? !!type.isInSet(state.storedMarks || $from.marks()) : state.doc.rangeHasMark(from, to, type);
+  };
+  let item = null, list = null, quote = false;
+  for (let d = $from.depth; d > 0; d--) {
+    const n = $from.node(d).type.name;
+    if (n === 'list_item' && !item) item = $from.node(d);
+    if ((n === 'bullet_list' || n === 'ordered_list') && !list) list = n;
+    if (n === 'blockquote') quote = true;
+  }
+  const task = item?.attrs.checked != null;
+  const h = $from.parent.type.name === 'heading' ? $from.parent.attrs.level : 0;
+  return {
+    h1: h === 1, h2: h === 2, h3: h === 3, text: !h && $from.parent.type.name === 'paragraph' && !list && !quote,
+    bold: has('strong'), italic: has('emphasis'), strike: has('strike_through'), link: has('link'),
+    check: task, bullet: list === 'bullet_list' && !task, ordered: list === 'ordered_list', quote,
+  };
+}
+
+// Opens the editor's own link box (two commands share the name ToggleLink, so go through its API).
+function toggleLink() {
+  crepe?.editor.action(ctx => {
+    const { from, to } = ctx.get('editorView').state.selection;
+    const api = ctx.get('linkTooltipAPICtx');
+    if (blockState().link) api.removeLink(from, to); else api.addLink(from, to);
+  });
+  refreshBar();
+}
+
+function heading(level) {
+  if (blockState()[`h${level}`]) run('TurnIntoText');
+  else run('WrapInHeading', level);
+}
+
+const BAR = {
+  h1: () => heading(1), h2: () => heading(2), h3: () => heading(3), text: () => run('TurnIntoText'),
+  bold: () => run('ToggleStrong'), italic: () => run('ToggleEmphasis'), strike: () => run('ToggleStrikeThrough'),
+  check: () => run('ToggleTaskList'), bullet: () => run('ToggleBulletList'), ordered: () => run('ToggleOrderedList'),
+  quote: () => run('ToggleBlockquote'),
+  link: toggleLink, hr: () => run('InsertHr'),
+  image: () => ui.imageInput.click(),
+  done: () => { editorView()?.dom.blur(); showBar(false); },
+};
+
+let barFrame = 0;
+function refreshBar() {
+  if (!touch) return;
+  cancelAnimationFrame(barFrame);
+  barFrame = requestAnimationFrame(() => {
+    const s = blockState();
+    ui.formatbar.querySelectorAll('button[data-cmd]').forEach(b => b.classList.toggle('active', !!s[b.dataset.cmd]));
+  });
+}
+
+function showBar(on) {
+  if (!touch) return;
+  ui.formatbar.hidden = !on;
+  document.body.classList.toggle('bar-open', on);
+  if (on) { placeBar(); refreshBar(); }
+}
+
+// Keep the bar on top of the on-screen keyboard (iOS overlays the keyboard instead of resizing the page).
+function placeBar() {
+  const vv = window.visualViewport;
+  if (!vv || ui.formatbar.hidden) return;
+  const covered = Math.max(0, innerHeight - (vv.height + vv.offsetTop));
+  ui.formatbar.style.transform = covered ? `translateY(${-covered}px)` : '';
+}
+
+if (touch) {
+  // Buttons must not take focus away from the text, or the keyboard closes.
+  ui.formatbar.addEventListener('pointerdown', e => { if (e.target.closest('button')) e.preventDefault(); });
+  ui.formatbar.addEventListener('mousedown', e => e.preventDefault());
+  ui.formatbar.addEventListener('click', e => {
+    const b = e.target.closest('button[data-cmd]');
+    if (b) BAR[b.dataset.cmd]?.();
+  });
+  ui.doc.addEventListener('focusin', () => showBar(true));
+  ui.doc.addEventListener('focusout', () => setTimeout(() => {
+    if (!ui.doc.contains(document.activeElement)) showBar(false);
+  }, 150));
+  document.addEventListener('selectionchange', refreshBar);
+  window.visualViewport?.addEventListener('resize', placeBar);
+  window.visualViewport?.addEventListener('scroll', placeBar);
+}
+
+ui.imageInput.addEventListener('change', async () => {
+  const file = ui.imageInput.files[0];
+  ui.imageInput.value = '';
+  if (!file || !crepe) return;
+  const src = await uploadImage(file);
+  crepe.editor.action(ctx => {
+    const view = ctx.get('editorView');
+    const node = view.state.schema.nodes['image-block'].create({ src });
+    ctx.get('commands').call('AddBlockType', { nodeType: node });
+    view.focus();
+  });
+});
+
+// ---------- Tags (chips, kept in the draft's front matter) ----------
+function hue(tag) {
+  let h = 0;
+  for (const c of tag) h = (h * 31 + c.codePointAt(0)) % 360;
+  return h;
+}
+function chip(tag, { onRemove, onClick, pressed } = {}) {
+  const el = document.createElement(onClick ? 'button' : 'span');
+  el.className = 'chip';
+  el.style.setProperty('--h', hue(tag));
+  el.textContent = tag;
+  if (onClick) { el.type = 'button'; el.onclick = onClick; el.setAttribute('aria-pressed', String(!!pressed)); }
+  if (onRemove) {
+    const x = document.createElement('button');
+    x.type = 'button'; x.className = 'chip-x'; x.textContent = '×';
+    x.setAttribute('aria-label', `Remove tag ${tag}`);
+    x.onclick = e => { e.stopPropagation(); onRemove(); };
+    el.append(x);
+  }
+  return el;
+}
+
+async function allTags() {
+  const counts = new Map();
+  for (const d of await sortedDrafts()) {
+    const fm = current && d.id === current.id ? current.frontmatter : d.frontmatter;
+    for (const t of tagsOf(fm)) counts.set(t, (counts.get(t) || 0) + 1);
+  }
+  return [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b));
+}
+
+function setCurrentTags(tags) {
+  if (!current) return;
+  current.frontmatter = withTags(current.frontmatter, tags);
+  current.dirty = true;
+  current.updated = Date.now();
+  flushSave();
+  scheduleSync(1500);
+  setStatus();
+  renderTags();
+}
+
+function renderTags({ editing = false } = {}) {
+  const tags = tagsOf(current?.frontmatter);
+  ui.tagbar.innerHTML = '';
+  for (const t of tags) ui.tagbar.append(chip(t, { onRemove: () => setCurrentTags(tags.filter(x => x !== t)) }));
+  if (!editing) {
+    const add = document.createElement('button');
+    add.type = 'button'; add.className = 'chip add';
+    add.textContent = tags.length ? '+' : '+ Tag';
+    add.setAttribute('aria-label', 'Add a tag');
+    add.onclick = () => renderTags({ editing: true });
+    ui.tagbar.append(add);
+    return;
+  }
+  const input = document.createElement('input');
+  input.className = 'chip-input';
+  input.placeholder = 'tag';
+  input.setAttribute('list', 'tag-options');
+  input.autocapitalize = 'off'; input.autocomplete = 'off'; input.spellcheck = false;
+  const options = document.createElement('datalist');
+  options.id = 'tag-options';
+  allTags().then(all => all.filter(t => !tags.includes(t)).forEach(t => options.append(new Option(t))));
+  let closing = false;
+  const commit = (keepOpen) => {
+    const t = cleanTag(input.value);
+    input.value = '';
+    if (t && !tagsOf(current?.frontmatter).includes(t)) {
+      setCurrentTags([...tagsOf(current?.frontmatter), t]);
+      if (keepOpen) renderTags({ editing: true });
+    } else if (!keepOpen) renderTags();
+  };
+  input.onkeydown = e => {
+    if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); closing = true; commit(true); }
+    else if (e.key === 'Escape') { closing = true; renderTags(); }
+    else if (e.key === 'Backspace' && !input.value && tags.length) { closing = true; setCurrentTags(tags.slice(0, -1)); renderTags({ editing: true }); }
+  };
+  input.onblur = () => { if (!closing) commit(false); };
+  ui.tagbar.append(input, options);
+  input.focus();
 }
 
 function onEdit(md) {
@@ -153,8 +397,29 @@ async function sortedDrafts() {
   return (await drafts.all()).filter(d => !d.deleted).sort((a, b) => b.updated - a.updated);
 }
 
+let tagFilter = localStorage.getItem('scratch-app:tag') || '';
+function setTagFilter(t) {
+  tagFilter = t;
+  localStorage.setItem('scratch-app:tag', t);
+  renderList();
+}
+
 async function renderList() {
-  const all = await sortedDrafts();
+  let all = await sortedDrafts();
+  const fmOf = d => current && d.id === current.id ? current.frontmatter : d.frontmatter;
+  const tags = await allTags();
+  if (tagFilter && !tags.includes(tagFilter)) tagFilter = '';
+  ui.tagFilter.hidden = !tags.length;
+  ui.tagFilter.innerHTML = '';
+  if (tags.length) {
+    const allBtn = document.createElement('button');
+    allBtn.type = 'button'; allBtn.className = 'chip plain'; allBtn.textContent = 'All';
+    allBtn.setAttribute('aria-pressed', String(!tagFilter));
+    allBtn.onclick = () => setTagFilter('');
+    ui.tagFilter.append(allBtn);
+    for (const t of tags) ui.tagFilter.append(chip(t, { pressed: t === tagFilter, onClick: () => setTagFilter(t === tagFilter ? '' : t) }));
+  }
+  if (tagFilter) all = all.filter(d => tagsOf(fmOf(d)).includes(tagFilter));
   ui.list.innerHTML = '';
   for (const d of all) {
     const li = document.createElement('li');
@@ -166,6 +431,13 @@ async function renderList() {
     meta.className = 'item-meta';
     meta.textContent = relTime(d.updated) + (d.dirty && gh ? ' · not synced' : '');
     li.append(t, meta);
+    const dTags = tagsOf(fmOf(d));
+    if (dTags.length) {
+      const row = document.createElement('div');
+      row.className = 'item-tags';
+      dTags.forEach(tg => row.append(chip(tg)));
+      li.append(row);
+    }
     li.onclick = async () => {
       if (!current || d.id !== current.id) await openDraft(await drafts.get(d.id));
       if (matchMedia('(max-width: 900px)').matches) toggleDrawer(false);
@@ -186,6 +458,7 @@ async function createDraft() {
   // Reuse the current draft if it is still empty.
   if (current && !current.body.trim()) { toggleDrawer(false); return; }
   const rec = newDraft();
+  if (tagFilter) rec.frontmatter = withTags('', [tagFilter]); // stays in the list you're looking at
   await drafts.put(rec);
   await openDraft(rec);
   toggleDrawer(false);
@@ -286,7 +559,7 @@ function showChrome() {
   chromeTimer = setTimeout(() => ui.chrome.classList.remove('typing'), 60);
 }
 addEventListener('mousemove', showChrome, { passive: true });
-addEventListener('touchstart', e => { if (!ui.editor.contains(e.target)) showChrome(); }, { passive: true });
+addEventListener('touchstart', e => { if (!ui.doc.contains(e.target)) showChrome(); }, { passive: true });
 
 function toggleDrawer(open = !ui.chrome.classList.contains('drawer-open')) {
   ui.chrome.classList.toggle('drawer-open', open);
@@ -353,6 +626,7 @@ addEventListener('keydown', e => {
   if (mod && e.key === '\\') { e.preventDefault(); toggleDrawer(); }
   else if (mod && e.altKey && (e.key === 'n' || e.code === 'KeyN')) { e.preventDefault(); createDraft(); }
   else if (mod && e.key === 's') { e.preventDefault(); flushSave().then(runSync); }
+  else if (mod && e.shiftKey && e.code === 'Digit9' && ui.doc.contains(document.activeElement)) { e.preventDefault(); run('ToggleTaskList'); } // as in Google Docs
   else if (e.key === 'Escape' && ui.chrome.classList.contains('drawer-open') && !ui.settings.open) toggleDrawer(false);
 });
 

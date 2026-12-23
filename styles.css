@@ -36,7 +36,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #editor .milkdown .ProseMirror {
   max-width: 720px;
   margin: 0 auto;
-  padding: max(88px, calc(env(safe-area-inset-top) + 72px)) 72px 45vh;
+  padding: 10px 72px 45vh;
   font-size: 20px;
   line-height: 1.65;
   outline: none;
@@ -47,7 +47,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #editor .milkdown .ProseMirror h3 { font-size: 22px; }
 #editor .milkdown .ProseMirror img { border-radius: 4px; }
 @media (max-width: 640px) {
-  #editor .milkdown .ProseMirror { padding: calc(env(safe-area-inset-top) + 64px) 22px 45vh; }
+  #editor .milkdown .ProseMirror { padding: 8px 22px 45vh; }
   #editor .milkdown .ProseMirror,
   #editor .milkdown .ProseMirror p { font-size: 18px; }
   #editor .milkdown .ProseMirror h1 { font-size: 30px; }
@@ -284,3 +284,81 @@ dialog .primary { font-size: 12px; }
 #editor .milkdown .milkdown-block-handle .operation-item svg { fill: color-mix(in srgb, var(--muted) 70%, transparent); }
 #editor .milkdown .milkdown-block-handle .operation-item:hover svg { fill: var(--fg); }
 
+
+/* ---------- Selection: clearly visible, on phones too ---------- */
+#editor .milkdown .ProseMirror::selection,
+#editor .milkdown .ProseMirror *::selection { background: color-mix(in srgb, var(--accent) 38%, transparent); color: inherit; }
+#editor .milkdown .ProseMirror { -webkit-tap-highlight-color: transparent; }
+
+/* ---------- Checklists, Google Docs style ---------- */
+#editor .milkdown .milkdown-list-item-block .label.unchecked svg { fill: var(--muted); }
+#editor .milkdown .milkdown-list-item-block .label.checked svg { fill: var(--accent); }
+#editor .milkdown .milkdown-list-item-block .label-wrapper:has(.label.checked, .label.unchecked) { cursor: pointer; }
+#editor .milkdown .milkdown-list-item-block:has(> .list-item > .label-wrapper .label.checked) > .list-item > .children > .content-dom > :is(p, h1, h2, h3, h4, h5, h6) {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--muted) 80%, transparent);
+  color: var(--muted);
+}
+
+/* ---------- Tags ---------- */
+#tagbar {
+  max-width: 720px; margin: 0 auto;
+  padding: max(88px, calc(env(safe-area-inset-top) + 72px)) 72px 0;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  transition: opacity .35s ease;
+}
+@media (max-width: 640px) { #tagbar { padding: calc(env(safe-area-inset-top) + 64px) 22px 0; } }
+body.typing #tagbar:not(:focus-within) { opacity: 0; }
+.chip {
+  --h: 0;
+  display: inline-flex; align-items: center; gap: 2px;
+  height: 24px; padding: 0 9px; border: 0; border-radius: 999px;
+  font: 11px var(--ui); letter-spacing: .04em; white-space: nowrap;
+  background: hsl(var(--h) 45% 50% / .14); color: hsl(var(--h) 40% 32%);
+}
+@media (prefers-color-scheme: dark) { .chip { background: hsl(var(--h) 40% 60% / .18); color: hsl(var(--h) 45% 78%); } }
+.chip-x { border: 0; background: none; color: inherit; opacity: .55; padding: 0 0 0 4px; font-size: 14px; line-height: 1; }
+.chip-x:hover { opacity: 1; }
+.chip.add, .chip.plain { background: none; color: var(--muted); padding: 0 8px; box-shadow: inset 0 0 0 1px var(--line); text-transform: uppercase; letter-spacing: .06em; }
+.chip.add:hover { color: var(--fg); }
+#tagbar .chip.add { opacity: .7; }
+.chip-input {
+  height: 24px; width: 120px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--panel); color: var(--fg);
+  font: 16px var(--ui); /* 16px keeps iOS from zooming in */
+  outline: none;
+}
+@media (hover: hover) { .chip-input { font-size: 12px; } }
+#tag-filter { display: flex; flex-wrap: wrap; gap: 5px; padding: 2px 16px 10px 20px; }
+#tag-filter[hidden] { display: none; }
+#tag-filter .chip { cursor: pointer; }
+#tag-filter .chip[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px currentColor; }
+#tag-filter .chip.plain[aria-pressed="true"] { color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--fg); }
+.item-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.item-tags .chip { height: 18px; padding: 0 7px; font-size: 10px; }
+
+/* ---------- Formatting bar (phones and tablets) ---------- */
+#formatbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 22;
+  display: flex; align-items: center; gap: 2px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  background: var(--panel); border-top: 1px solid var(--line);
+  overflow-x: auto; overscroll-behavior-x: contain; touch-action: pan-x;
+  scrollbar-width: none; -webkit-user-select: none; user-select: none;
+}
+#formatbar::-webkit-scrollbar { display: none; }
+#formatbar[hidden] { display: none; }
+#formatbar button {
+  flex: none; min-width: 38px; height: 36px; padding: 0 10px; border: 0; border-radius: 8px;
+  background: none; color: var(--muted);
+  font: 12px var(--ui); letter-spacing: .06em; text-transform: uppercase;
+  -webkit-tap-highlight-color: transparent;
+}
+#formatbar button b, #formatbar button i, #formatbar button s { font-size: 14px; }
+#formatbar button.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+#formatbar button.done { color: var(--fg); }
+#formatbar .sep { flex: none; width: 1px; height: 18px; margin: 0 4px; background: var(--line); }
+/* The drag handle is mouse-only; the bar above replaces it on touch screens. */
+body.touch #editor .milkdown .milkdown-block-handle { display: none; }
+/* Floating menus stay under the menu button. */
+#editor .milkdown { --crepe-z-index-floating: 15; }

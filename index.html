@@ -40,6 +40,7 @@
       <span class="brand">Drafts</span>
       <button id="new-btn" class="text-btn" title="New draft (⌘⌥N)">+ New</button>
     </header>
+    <div id="tag-filter" role="group" aria-label="Filter by tag" hidden></div>
     <ul id="list"></ul>
     <footer>
       <div class="row choice" role="group" aria-label="Writing font">
@@ -59,7 +60,34 @@
     </footer>
   </aside>
 
-  <main id="editor"></main>
+  <main id="editor">
+    <div id="tagbar" aria-label="Tags"></div>
+    <div id="doc"></div>
+  </main>
+
+  <!-- Formatting bar for phones and tablets: sits above the keyboard while you write. -->
+  <div id="formatbar" role="toolbar" aria-label="Formatting" hidden>
+    <button data-cmd="h1">H1</button>
+    <button data-cmd="h2">H2</button>
+    <button data-cmd="h3">H3</button>
+    <button data-cmd="text">Text</button>
+    <span class="sep"></span>
+    <button data-cmd="bold" aria-label="Bold"><b>B</b></button>
+    <button data-cmd="italic" aria-label="Italic"><i>I</i></button>
+    <button data-cmd="strike" aria-label="Strikethrough"><s>S</s></button>
+    <span class="sep"></span>
+    <button data-cmd="check" aria-label="Checklist">☐ List</button>
+    <button data-cmd="bullet" aria-label="Bulleted list">• List</button>
+    <button data-cmd="ordered" aria-label="Numbered list">1. List</button>
+    <button data-cmd="quote">Quote</button>
+    <span class="sep"></span>
+    <button data-cmd="image">Image</button>
+    <button data-cmd="link">Link</button>
+    <button data-cmd="hr" aria-label="Divider">—</button>
+    <span class="sep"></span>
+    <button data-cmd="done" class="done">Done</button>
+  </div>
+  <input id="image-input" type="file" accept="image/*" hidden>
 
   <dialog id="settings">
     <form id="settings-form" method="dialog">
