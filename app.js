@@ -267,12 +267,14 @@ function setStatus(text) {
   let label, state;
   if (text) { label = text; state = 'busy'; }
   else if (lastError) { label = lastError; state = 'error'; }
-  else if (!gh) { label = 'On this device only'; state = 'local'; }
-  else if (!navigator.onLine) { label = 'Offline, will sync later'; state = 'pending'; }
+  else if (!gh) { label = 'Local'; state = 'local'; }
+  else if (!navigator.onLine) { label = 'Offline'; state = 'pending'; }
   else if (current?.dirty) { label = 'Saving…'; state = 'pending'; }
-  else { label = 'Synced'; state = 'ok'; }
+  else { label = 'Live'; state = 'ok'; }
   ui.status.dataset.state = state;
   ui.status.querySelector('.label').textContent = label;
+  ui.status.title = { local: 'Saved on this device only. Connect GitHub in Settings to sync.',
+    ok: `Synced with ${gh ? gh.owner + '/' + gh.repo : 'GitHub'}`, pending: 'Changes will sync when possible' }[state] || '';
   ui.syncLabel.textContent = gh ? `${gh.owner}/${gh.repo}` : 'Not connected';
 }
 
