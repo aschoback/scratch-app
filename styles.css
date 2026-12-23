@@ -21,7 +21,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); }
 html { overflow-x: hidden; overscroll-behavior-x: none; }
-body { font-family: var(--ui); -webkit-font-smoothing: antialiased; overflow-x: hidden; overscroll-behavior-x: none; width: 100%; max-width: 100vw; touch-action: pan-y; }
+body { font-family: var(--ui); -webkit-font-smoothing: antialiased; overflow-x: clip; overscroll-behavior-x: none; width: 100%; max-width: 100vw; touch-action: pan-y; }
 button { font: inherit; color: inherit; cursor: pointer; }
 
 /* ---------- Editor ---------- */
@@ -341,15 +341,17 @@ body.typing #tagbar:not(:focus-within) { opacity: 0; }
 #formatbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 22;
   display: flex; align-items: center; gap: 2px;
-  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
   background: var(--panel); border-top: 1px solid var(--line);
   overflow-x: auto; overscroll-behavior-x: contain; touch-action: pan-x;
   scrollbar-width: none; -webkit-user-select: none; user-select: none;
 }
 #formatbar::-webkit-scrollbar { display: none; }
 #formatbar[hidden] { display: none; }
+/* With the keyboard up there is no home-indicator gap to leave. */
+#formatbar.over-keyboard { padding-bottom: 4px; }
 #formatbar button {
-  flex: none; min-width: 38px; height: 36px; padding: 0 10px; border: 0; border-radius: 8px;
+  flex: none; min-width: 36px; height: 34px; padding: 0 10px; border: 0; border-radius: 8px;
   background: none; color: var(--muted);
   font: 12px var(--ui); letter-spacing: .06em; text-transform: uppercase;
   -webkit-tap-highlight-color: transparent;

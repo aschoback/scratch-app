@@ -197,15 +197,31 @@ function showBar(on) {
   if (!touch) return;
   ui.formatbar.hidden = !on;
   document.body.classList.toggle('bar-open', on);
-  if (on) { placeBar(); refreshBar(); }
+  if (on) { placeBar(); refreshBar(); setTimeout(revealCaret, 300); }
 }
 
 // Keep the bar on top of the on-screen keyboard (iOS overlays the keyboard instead of resizing the page).
 function placeBar() {
   const vv = window.visualViewport;
   if (!vv || ui.formatbar.hidden) return;
-  const covered = Math.max(0, innerHeight - (vv.height + vv.offsetTop));
+  const covered = Math.max(0, Math.round(innerHeight - (vv.height + vv.offsetTop)));
   ui.formatbar.style.transform = covered ? `translateY(${-covered}px)` : '';
+  ui.formatbar.classList.toggle('over-keyboard', covered > 0);
+  // The editor scrolls the caret into view against the full window, which on iOS includes the part
+  // under the keyboard. Tell it which part is actually visible so the line you're typing stays above the bar.
+  const view = editorView();
+  if (view) {
+    const top = Math.round(vv.offsetTop) + 70;
+    const bottom = covered + ui.formatbar.offsetHeight + 24;
+    view.setProps({ scrollMargin: { top, bottom, left: 0, right: 0 }, scrollThreshold: { top, bottom, left: 0, right: 0 } });
+  }
+}
+
+// Keeps the caret visible after the keyboard opens or the bar appears.
+function revealCaret() {
+  const view = editorView();
+  if (!view || !view.hasFocus()) return;
+  view.dispatch(view.state.tr.scrollIntoView());
 }
 
 if (touch) {
@@ -221,7 +237,7 @@ if (touch) {
     if (!ui.doc.contains(document.activeElement)) showBar(false);
   }, 150));
   document.addEventListener('selectionchange', refreshBar);
-  window.visualViewport?.addEventListener('resize', placeBar);
+  window.visualViewport?.addEventListener('resize', () => { placeBar(); setTimeout(revealCaret, 50); });
   window.visualViewport?.addEventListener('scroll', placeBar);
 }
 
