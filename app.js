@@ -1,5 +1,5 @@
 import { Crepe } from 'https://esm.sh/@milkdown/crepe@7.26.1';
-import { GitHub } from './github.js';
+import { GitHub, syncErrorMessage } from './github.js';
 import {
   drafts, blobs, sync, newDraft, titleOf, joinFrontmatter, rid,
   compressImage, blobToB64, blobToDataURL,
@@ -253,7 +253,7 @@ async function runSync() {
     }
   } catch (e) {
     console.error(e);
-    lastError = e.status === 401 ? 'GitHub token expired or was revoked. Update it in Settings.' : 'Sync failed, will retry.';
+    lastError = syncErrorMessage(e);
     scheduleSync(30000);
   } finally {
     syncing = false;
