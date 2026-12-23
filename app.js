@@ -23,25 +23,19 @@ function loadGitHub() {
   } catch { return null; }
 }
 
-// ---------- Slop check ----------
-const SLOP_KEY = 'scratch-app:slop';
-function setSlop(on) {
-  document.body.classList.toggle('slop', on);
-  localStorage.setItem(SLOP_KEY, on ? '1' : '0');
-  const b = $('#slop-btn');
-  b.setAttribute('aria-pressed', String(on));
-  b.textContent = `Slop check: ${on ? 'on' : 'off'}`;
-}
-setSlop(localStorage.getItem(SLOP_KEY) === '1');
-
 // ---------- Writing font ----------
+// mono = Paper Mono, serif = EB Garamond, antislop = Slop Sans (underlines stock AI phrases)
 const FONT_KEY = 'scratch-app:font';
+const FONTS = ['mono', 'serif', 'antislop'];
 function setFont(name) {
-  if (name !== 'serif') name = 'mono';
+  if (!FONTS.includes(name)) name = 'mono';
   document.body.dataset.font = name;
   localStorage.setItem(FONT_KEY, name);
   document.querySelectorAll('.font-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.font === name)));
 }
+// A device that had the old "slop check" switched on opens in Antislop.
+if (localStorage.getItem('scratch-app:slop') === '1') localStorage.setItem(FONT_KEY, 'antislop');
+localStorage.removeItem('scratch-app:slop');
 setFont(localStorage.getItem(FONT_KEY));
 document.querySelectorAll('.font-btn').forEach(b => { b.onclick = () => setFont(b.dataset.font); });
 
@@ -350,13 +344,11 @@ $('#sync-btn').onclick = () => gh ? runSync() : openSettings();
 $('#delete-btn').onclick = deleteCurrent;
 $('#download-btn').onclick = download;
 $('#copy-btn').onclick = copyMarkdown;
-$('#slop-btn').onclick = () => setSlop(!document.body.classList.contains('slop'));
 
 addEventListener('keydown', e => {
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key === '\\') { e.preventDefault(); toggleDrawer(); }
   else if (mod && e.altKey && (e.key === 'n' || e.code === 'KeyN')) { e.preventDefault(); createDraft(); }
-  else if (mod && e.altKey && e.code === 'KeyS') { e.preventDefault(); setSlop(!document.body.classList.contains('slop')); }
   else if (mod && e.key === 's') { e.preventDefault(); flushSave().then(runSync); }
   else if (e.key === 'Escape' && ui.chrome.classList.contains('drawer-open') && !ui.settings.open) toggleDrawer(false);
 });

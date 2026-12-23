@@ -83,42 +83,39 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 body[data-font="serif"] { --write: var(--serif); }
 /* Garamond has small lowercase letters, so it is set larger than the other fonts. */
-body[data-font="serif"]:not(.slop) #editor .milkdown .ProseMirror,
-body[data-font="serif"]:not(.slop) #editor .milkdown .ProseMirror p { font-size: 22px; line-height: 1.6; }
+body[data-font="serif"] #editor .milkdown .ProseMirror,
+body[data-font="serif"] #editor .milkdown .ProseMirror p { font-size: 22px; line-height: 1.6; }
 @media (max-width: 640px) {
-  body[data-font="serif"]:not(.slop) #editor .milkdown .ProseMirror,
-  body[data-font="serif"]:not(.slop) #editor .milkdown .ProseMirror p { font-size: 20px; }
+  body[data-font="serif"] #editor .milkdown .ProseMirror,
+  body[data-font="serif"] #editor .milkdown .ProseMirror p { font-size: 20px; }
 }
 body[data-font="serif"] .item-title { font-size: 17px; }
 /* Monospace runs wide, so it gets a slightly smaller size than the serif. */
-body:not([data-font="serif"]):not(.slop) #editor .milkdown .ProseMirror,
-body:not([data-font="serif"]):not(.slop) #editor .milkdown .ProseMirror p { font-size: 17px; line-height: 1.75; }
+body[data-font="mono"] #editor .milkdown .ProseMirror,
+body[data-font="mono"] #editor .milkdown .ProseMirror p { font-size: 17px; line-height: 1.75; }
 @media (max-width: 640px) {
-  body:not([data-font="serif"]):not(.slop) #editor .milkdown .ProseMirror,
-  body:not([data-font="serif"]):not(.slop) #editor .milkdown .ProseMirror p { font-size: 15.5px; }
+  body[data-font="mono"] #editor .milkdown .ProseMirror,
+  body[data-font="mono"] #editor .milkdown .ProseMirror p { font-size: 15.5px; }
 }
-.choice { display: flex; align-items: center; gap: 2px; font-size: 13px; }
+.choice { display: flex; align-items: center; gap: 2px; font-size: 13px; flex-wrap: nowrap !important; }
+.choice .text-btn { padding: 6px 7px; white-space: nowrap; }
 .choice .label { color: var(--muted); padding: 6px 4px 6px 8px; }
 .choice .text-btn[aria-pressed="true"] { color: var(--accent); background: color-mix(in srgb, var(--fg) 7%, transparent); }
 
-/* ---------- Slop check (Slop Sans, by Context.dev, SIL OFL: fonts/SlopSans-OFL.txt) ---------- */
-/* The font underlines stock AI phrases through contextual alternates. Only downloaded when switched on. */
+/* ---------- Antislop font (Slop Sans, by Context.dev, SIL OFL: fonts/SlopSans-OFL.txt) ---------- */
+/* The font underlines stock AI phrases through contextual alternates. Only downloaded when chosen. */
 @font-face {
   font-family: "Slop Sans";
   src: url("fonts/SlopSans.woff2") format("woff2");
   font-display: swap;
 }
-body.slop #editor .milkdown {
-  --crepe-font-default: "Slop Sans", var(--sans);
-  --crepe-font-title: "Slop Sans", var(--sans);
-}
-body.slop #editor .milkdown .ProseMirror,
-body.slop #editor .milkdown .ProseMirror :is(p, h1, h2, h3, h4, h5, h6, li, blockquote) {
+body[data-font="antislop"] { --write: "Slop Sans", var(--sans); }
+body[data-font="antislop"] #editor .milkdown .ProseMirror,
+body[data-font="antislop"] #editor .milkdown .ProseMirror :is(p, h1, h2, h3, h4, h5, h6, li, blockquote) {
   font-family: "Slop Sans", var(--sans);
   font-feature-settings: "calt" 1;
   letter-spacing: normal;
 }
-#slop-btn[aria-pressed="true"] { color: var(--accent); }
 
 /* ---------- Floating chrome ---------- */
 .chrome { position: fixed; z-index: 20; transition: opacity .35s ease; }
@@ -216,3 +213,73 @@ dialog h2, dialog label, dialog button {
 #status { font-size: 11px; }
 .item-meta { font-size: 10.5px; }
 dialog .primary { font-size: 12px; }
+
+/* ---------- Editor menus: selection toolbar, "/" block menu, link boxes ---------- */
+#editor .milkdown {
+  --crepe-color-surface: var(--bg);
+  --crepe-color-surface-low: var(--panel);
+  --crepe-color-on-surface: var(--fg);
+  --crepe-color-on-surface-variant: var(--muted);
+  --crepe-color-outline: var(--muted);
+  --crepe-color-primary: var(--accent);
+  --crepe-color-hover: color-mix(in srgb, var(--fg) 6%, transparent);
+  --crepe-color-selected: color-mix(in srgb, var(--fg) 10%, transparent);
+  --crepe-shadow-1: 0 6px 24px -8px rgba(0,0,0,.18);
+}
+#editor .milkdown :is(.milkdown-toolbar, .milkdown-slash-menu, .milkdown-link-preview > .link-preview, .milkdown-link-edit > .link-edit) {
+  font-family: var(--ui);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+/* Selection toolbar: words instead of icons. */
+#editor .milkdown .milkdown-toolbar { padding: 3px; gap: 1px; align-items: center; }
+#editor .milkdown .milkdown-toolbar .toolbar-item {
+  width: auto; height: 28px; margin: 0; padding: 0 9px; border-radius: 4px;
+  display: flex; align-items: center;
+  font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+}
+#editor .milkdown .milkdown-toolbar .toolbar-item svg { display: none; }
+#editor .milkdown .milkdown-toolbar .toolbar-item::after { content: attr(aria-label); }
+#editor .milkdown .milkdown-toolbar .toolbar-item:is([aria-label="Bold"], [title="Bold"])::after { content: "Bold"; font-weight: 700; }
+#editor .milkdown .milkdown-toolbar .toolbar-item:is([aria-label="Italic"], [title="Italic"])::after { content: "Italic"; font-style: italic; }
+#editor .milkdown .milkdown-toolbar .toolbar-item:is([aria-label="Strikethrough"], [title="Strikethrough"])::after { content: "Strike"; text-decoration: line-through; }
+#editor .milkdown .milkdown-toolbar .toolbar-item:is([aria-label="Inline code"], [title="Inline code"])::after { content: "Code"; }
+#editor .milkdown .milkdown-toolbar .toolbar-item:is([aria-label="Link"], [title="Link"])::after { content: "Link"; text-decoration: underline; text-underline-offset: 3px; }
+#editor .milkdown .milkdown-toolbar .toolbar-item:hover { color: var(--fg); }
+#editor .milkdown .milkdown-toolbar .toolbar-item.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+#editor .milkdown .milkdown-toolbar .divider { height: 16px; margin: 0 4px; background: var(--line); }
+
+/* "/" block menu */
+#editor .milkdown .milkdown-slash-menu { color: var(--fg); overflow: hidden; }
+#editor .milkdown .milkdown-slash-menu .tab-group { padding: 6px 8px 0; border-bottom: 1px solid var(--line); }
+#editor .milkdown .milkdown-slash-menu .tab-group ul { padding: 0 0 6px; gap: 2px; margin: 0; }
+#editor .milkdown .milkdown-slash-menu .tab-group ul li {
+  padding: 5px 8px; border-radius: 4px; font-size: 11px; font-weight: 400; line-height: 16px;
+  letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+}
+#editor .milkdown .milkdown-slash-menu .tab-group ul li:hover { background: var(--crepe-color-hover); color: var(--fg); }
+#editor .milkdown .milkdown-slash-menu .tab-group ul li.selected { background: none; color: var(--accent); box-shadow: inset 0 -1px 0 var(--accent); border-radius: 0; }
+#editor .milkdown .milkdown-slash-menu .menu-groups { padding: 4px 6px 6px; max-height: 340px; }
+#editor .milkdown .milkdown-slash-menu .menu-groups .menu-group ul { margin: 0; padding: 0; }
+#editor .milkdown .milkdown-slash-menu .menu-groups .menu-group h6 {
+  margin: 0; padding: 10px 8px 4px; font-size: 10px; font-weight: 400; letter-spacing: .08em; color: var(--muted);
+}
+#editor .milkdown .milkdown-slash-menu .menu-groups .menu-group li { min-width: 200px; gap: 10px; padding: 7px 8px; border-radius: 4px; }
+#editor .milkdown .milkdown-slash-menu .menu-groups .menu-group li svg { width: 16px; height: 16px; opacity: .8; }
+#editor .milkdown .milkdown-slash-menu .menu-groups .menu-group li > span {
+  font-size: 11.5px; font-weight: 400; line-height: 16px; letter-spacing: .06em; text-transform: uppercase;
+}
+#editor .milkdown .milkdown-slash-menu .menu-groups .menu-group li:is(.hover, .active) { background: var(--crepe-color-hover); }
+#editor .milkdown .milkdown-slash-menu .menu-groups .menu-group li:is(.hover, .active) svg { fill: var(--accent); color: var(--accent); opacity: 1; }
+
+/* Link preview and link edit boxes */
+#editor .milkdown :is(.milkdown-link-preview > .link-preview, .milkdown-link-edit > .link-edit) { box-shadow: var(--crepe-shadow-1); }
+#editor .milkdown .milkdown-link-preview > .link-preview > .link-display,
+#editor .milkdown .milkdown-link-edit > .link-edit > .input-area { font-family: var(--ui); font-size: 12px; }
+#editor .milkdown .milkdown-link-edit > .link-edit > .button { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+
+/* Block handle (the + and drag dots left of a line) */
+#editor .milkdown .milkdown-block-handle .operation-item svg { fill: color-mix(in srgb, var(--muted) 70%, transparent); }
+#editor .milkdown .milkdown-block-handle .operation-item:hover svg { fill: var(--fg); }
+
