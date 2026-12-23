@@ -22,10 +22,24 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@milkdown/crepe@7.26.1/lib/theme/frame/style.css" media="(prefers-color-scheme: light)">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@milkdown/crepe@7.26.1/lib/theme/frame-dark/style.css" media="(prefers-color-scheme: dark)">
   <link rel="preload" href="fonts/PaperMono.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    // Start loading the chosen writing font right away, so a draft never opens in the wrong font first.
+    (function () {
+      var f = localStorage.getItem('scratch-app:font');
+      var files = { serif: ['EBGaramond-latin', 'EBGaramond-Italic-latin'], antislop: ['SlopSans'] }[f] || [];
+      files.forEach(function (n) {
+        var l = document.createElement('link');
+        l.rel = 'preload'; l.as = 'font'; l.type = 'font/woff2'; l.crossOrigin = 'anonymous';
+        l.href = 'fonts/' + n + '.woff2';
+        document.head.appendChild(l);
+      });
+    })();
+  </script>
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
+  <script>document.body.dataset.font = localStorage.getItem('scratch-app:font') || 'mono';</script>
   <button id="menu-btn" class="chrome icon-btn" aria-label="Drafts (Ctrl or Cmd + \)" title="Drafts (⌘\)">
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
   </button>
