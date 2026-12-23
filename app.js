@@ -44,6 +44,7 @@ let crepe = null;
 let current = null;        // draft record being edited
 let saveTimer = null, syncTimer = null, syncing = false, syncAgain = false;
 let lastError = '';
+let lastErrorDetail = ''; // why a sync failed, shown on hover only
 
 // ---------- Editor ----------
 async function openDraft(rec, { save = true } = {}) {
@@ -247,7 +248,8 @@ async function runSync() {
     }
   } catch (e) {
     console.error(e);
-    lastError = syncErrorMessage(e);
+    lastError = 'Sync failed';
+    lastErrorDetail = syncErrorMessage(e);
     scheduleSync(30000);
   } finally {
     syncing = false;
@@ -268,7 +270,8 @@ function setStatus(text) {
   ui.status.dataset.state = state;
   ui.status.querySelector('.label').textContent = label;
   ui.status.title = { local: 'Saved on this device only. Connect GitHub in Settings to sync.',
-    ok: `Synced with ${gh ? gh.owner + '/' + gh.repo : 'GitHub'}`, pending: 'Changes will sync when possible' }[state] || '';
+    ok: `Synced with ${gh ? gh.owner + '/' + gh.repo : 'GitHub'}`, pending: 'Changes will sync when possible',
+    error: lastError === 'Sync failed' ? lastErrorDetail : '' }[state] || '';
   ui.syncLabel.textContent = gh ? `${gh.owner}/${gh.repo}` : 'Not connected';
 }
 
