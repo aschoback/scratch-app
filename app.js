@@ -97,6 +97,19 @@ function setSpacing(name) {
 }
 setSpacing(localStorage.getItem('scratch-app:space'));
 document.querySelectorAll('.space-btn').forEach(b => { b.onclick = () => setSpacing(b.dataset.space); });
+// Theme: auto (follows the phone), light or dark. The page applies it before drawing (index.html).
+const THEME_KEY = 'scratch-app:theme';
+function setTheme(name, { animate = false } = {}) {
+  if (!['light', 'dark'].includes(name)) name = 'auto';
+  localStorage.setItem(THEME_KEY, name);
+  document.querySelectorAll('.theme-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeChoice === name)));
+  syncChoices(animate);
+  const apply = () => window.__applyTheme?.(name);
+  if (animate && document.startViewTransition && !reducedMotion()) document.startViewTransition(apply);
+  else apply();
+}
+setTheme(localStorage.getItem(THEME_KEY));
+document.querySelectorAll('.theme-btn').forEach(b => { b.onclick = () => setTheme(b.dataset.themeChoice, { animate: true }); });
 // Load the other writing fonts once the app is idle, so switching fonts is instant.
 (window.requestIdleCallback || (fn => setTimeout(fn, 1500)))(() => {
   ['20px "EB Garamond"', 'italic 20px "EB Garamond"'].forEach(f => document.fonts.load(f).catch(() => {}));

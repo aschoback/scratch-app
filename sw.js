@@ -2,7 +2,7 @@
 // updates show up. Pinned stylesheets on jsDelivr: cache first, since versioned URLs never change.
 // Everything is looked up in this version's cache only, never in a leftover older one.
 // GitHub API calls are never cached.
-const CACHE = 'scratch-v57';
+const CACHE = 'scratch-v58';
 const SHELL = ['./', './index.html', './app.js', './store.js', './github.js', './styles.css', './vendor/crepe-common.css', './vendor/crepe.js',
   './manifest.webmanifest', './fonts/PaperMono.woff2', './fonts/EBGaramond-latin.woff2',
   './fonts/EBGaramond-Italic-latin.woff2', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];

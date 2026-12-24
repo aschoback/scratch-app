@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Scratch</title>
-  <meta name="theme-color" content="#fbfaf7" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1b1b1a" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" id="tc-light" content="#fbfaf7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" id="tc-dark" content="#1b1b1a" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -19,8 +19,18 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prosemirror-virtual-cursor@0.4.2/style/virtual-cursor.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prosemirror-tables@1.8.5/style/tables.css">
   <link rel="stylesheet" href="vendor/crepe-common.css">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@milkdown/crepe@7.26.1/lib/theme/frame/style.css" media="(prefers-color-scheme: light)">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@milkdown/crepe@7.26.1/lib/theme/frame-dark/style.css" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" id="crepe-light" href="https://cdn.jsdelivr.net/npm/@milkdown/crepe@7.26.1/lib/theme/frame/style.css" media="(prefers-color-scheme: light)">
+  <link rel="stylesheet" id="crepe-dark" href="https://cdn.jsdelivr.net/npm/@milkdown/crepe@7.26.1/lib/theme/frame-dark/style.css" media="(prefers-color-scheme: dark)">
+  <script>
+    // Light / dark (Settings → Theme). "auto" follows the phone. Applied here, before anything is drawn.
+    window.__applyTheme = function (t) {
+      var root = document.documentElement, pick = function (when) { return t === 'auto' || !t ? '(prefers-color-scheme: ' + when + ')' : t === when ? 'all' : 'not all'; };
+      if (t === 'light' || t === 'dark') root.setAttribute('data-theme', t); else root.removeAttribute('data-theme');
+      document.getElementById('crepe-light').media = document.getElementById('tc-light').media = pick('light');
+      document.getElementById('crepe-dark').media = document.getElementById('tc-dark').media = pick('dark');
+    };
+    window.__applyTheme(localStorage.getItem('scratch-app:theme'));
+  </script>
   <link rel="preload" href="fonts/PaperMono.woff2" as="font" type="font/woff2" crossorigin>
   <script>
     // Start loading the chosen writing font right away, so a draft never opens in the wrong font first.
@@ -123,6 +133,12 @@
           <span class="label">Spacing</span>
           <button type="button" class="text-btn space-btn" data-space="tight" aria-pressed="false" title="No gap between paragraphs">Tight</button>
           <button type="button" class="text-btn space-btn" data-space="spaced" aria-pressed="true" title="A gap after each paragraph">Spaced</button>
+        </div>
+        <div class="row choice" role="group" aria-label="Theme">
+          <span class="label">Theme</span>
+          <button type="button" class="text-btn theme-btn" data-theme-choice="auto" aria-pressed="true" title="Follow the phone">Auto</button>
+          <button type="button" class="text-btn theme-btn" data-theme-choice="light" aria-pressed="false">Light</button>
+          <button type="button" class="text-btn theme-btn" data-theme-choice="dark" aria-pressed="false">Dark</button>
         </div>
         <hr>
         <h2>Sync with GitHub</h2>

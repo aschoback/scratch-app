@@ -18,9 +18,14 @@
   --ease-in-out: cubic-bezier(.65, 0, .35, 1);
   color-scheme: light dark;
 }
+/* Dark: when the phone is dark (Settings → Theme: Auto), or chosen outright. */
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #1b1b1a; --fg: #e9e7e2; --muted: #8d8a83; --line: #2f2e2c; --panel: #232321; --accent: #8cc29f; --danger: #e07a76; }
+  :root:not([data-theme="light"]) { --bg: #1b1b1a; --fg: #e9e7e2; --muted: #8d8a83; --line: #2f2e2c; --panel: #232321; --accent: #8cc29f; --danger: #e07a76; }
 }
+:root[data-theme="dark"] { --bg: #1b1b1a; --fg: #e9e7e2; --muted: #8d8a83; --line: #2f2e2c; --panel: #232321; --accent: #8cc29f; --danger: #e07a76; color-scheme: dark; }
+:root[data-theme="light"] { color-scheme: light; }
+/* Switching theme cross-fades the whole screen. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .45s; animation-timing-function: ease; }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); }
@@ -426,7 +431,8 @@ body.touch .item { -webkit-touch-callout: none; -webkit-user-select: none; user-
 @keyframes chip-in { from { opacity: 0; transform: scale(.8); } }
 .chip.leaving { transform: scale(.8); opacity: 0; }
 .chip-input { animation: chip-in .3s var(--ease-out); }
-@media (prefers-color-scheme: dark) { .chip { background: hsl(var(--h) 40% 60% / .18); color: hsl(var(--h) 45% 78%); } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chip { background: hsl(var(--h) 40% 60% / .18); color: hsl(var(--h) 45% 78%); } }
+:root[data-theme="dark"] .chip { background: hsl(var(--h) 40% 60% / .18); color: hsl(var(--h) 45% 78%); }
 .chip-x { border: 0; background: none; color: inherit; opacity: .55; padding: 0 0 0 4px; font-size: 14px; line-height: 1; }
 @media (hover: hover) { .chip-x:hover { opacity: 1; } }
 .chip.add, .chip.plain { background: none; color: var(--muted); padding: 0 8px; box-shadow: inset 0 0 0 1px var(--line); text-transform: uppercase; letter-spacing: .06em; }
@@ -633,3 +639,5 @@ body.drawer-open #list.arriving > * { animation: row-in .5s var(--ease-out) back
 #boot-fail button { justify-self: start; text-transform: uppercase; letter-spacing: .06em; font-size: 12px; }
 /* The sliding highlight is positioned with a transform, so it fades in rather than rising. */
 #drawer.settings-open #settings-form .choice-thumb.rise { animation-name: fade-in; }
+/* Settings: the labels on the left share a width, so the options line up row to row. */
+#settings .choice .label { min-width: 64px; }
