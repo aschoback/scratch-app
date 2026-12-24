@@ -43,6 +43,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 #editor .milkdown .ProseMirror p { font-size: 20px; line-height: 1.65; }
 #editor .milkdown .ProseMirror h1 { font-size: 40px; line-height: 1.15; letter-spacing: -0.01em; }
+/* Headings in the middle of a note: a modest gap above, not Crepe's 32px. */
+#editor .milkdown .ProseMirror :is(h1, h2, h3, h4, h5, h6) { margin-top: .45em; }
+#editor .milkdown .ProseMirror > :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
+#editor .milkdown .ProseMirror :is(del, s) { text-decoration-thickness: 1px; }
 #editor .milkdown .ProseMirror h2 { font-size: 28px; line-height: 1.25; }
 #editor .milkdown .ProseMirror h3 { font-size: 22px; }
 #editor .milkdown .ProseMirror img { border-radius: 4px; }
@@ -165,7 +169,17 @@ body.drawer-open #drawer { transform: none; }
   body.drawer-open #scrim { opacity: 1; pointer-events: auto; }
 }
 
-#drawer header { display: flex; align-items: center; justify-content: space-between; padding: 18px 16px 10px 20px; }
+#drawer header { display: flex; align-items: center; justify-content: flex-end; padding: 14px 12px 6px 20px; }
+.icon-action {
+  height: 36px; min-width: 36px; padding: 0 9px; border: 0; border-radius: 18px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  background: none; color: var(--muted);
+}
+.icon-action:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); color: var(--fg); }
+.icon-action svg { width: 19px; height: 19px; stroke-width: 1.8; }
+#new-btn { color: var(--accent); }
+#new-btn svg { width: 22px; height: 22px; stroke-width: 2.1; }
+#new-btn:hover { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 #drawer .brand { font-size: 12.5px; }
 #list { list-style: none; margin: 0; padding: 4px 8px; overflow-y: auto; flex: 1; }
 .item { position: relative; border-radius: 8px; cursor: pointer; overflow: hidden; }
@@ -194,12 +208,18 @@ body.touch .item { touch-action: pan-y; }
 #streak svg { width: 14px; height: 14px; }
 #streak.lit { color: var(--fg); }
 #streak.lit svg { color: #e0894a; }
-/* With a mouse: the buttons appear on hover. */
-@media (hover: hover) {
-  .item:hover .item-actions { visibility: visible; }
-  .item:hover .item-body { width: calc(100% - 100px); }
-  .item-act { width: 34px; height: 34px; }
+/* With a mouse: a "⋯" on hover (or right-click) opens the row like a swipe. */
+.item-more {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  width: 28px; height: 28px; border: 0; border-radius: 50%; padding: 0;
+  display: grid; place-items: center; background: none; color: var(--muted);
+  opacity: 0; transition: opacity .15s;
 }
+.item-more:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 7%, transparent); }
+.item:hover .item-more, .item-more:focus-visible { opacity: 1; }
+.item.open .item-more { opacity: 0; pointer-events: none; }
+.item:has(.item-more) .item-title { padding-right: 24px; }
+@media (hover: hover) { .item-act { width: 34px; height: 34px; } }
 #toast {
   position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 20px); z-index: 40;
   transform: translate(-50%, 12px); opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s;
@@ -220,7 +240,6 @@ body.touch .item { touch-action: pan-y; }
 .text-btn { background: none; border: 0; padding: 6px 8px; border-radius: 6px; font-size: 13px; color: inherit; }
 .text-btn:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); }
 .text-btn.danger { color: var(--danger); }
-#new-btn { font-size: 14px; color: var(--accent); }
 
 /* ---------- Settings ---------- */
 dialog {
@@ -244,13 +263,12 @@ dialog input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 50%, tr
 
 /* ---------- UI type: Paper Mono in capitals ---------- */
 /* Draft titles, hints and anything you type stay in normal case. */
-.text-btn, #new-btn, #status, #drawer .brand, .choice .label, .item-meta,
+.text-btn, #status, #drawer .brand, .choice .label, .item-meta,
 dialog h2, dialog label, dialog button {
   text-transform: uppercase;
   letter-spacing: .06em;
 }
 .text-btn, .choice, dialog label { font-size: 11.5px; }
-#new-btn { font-size: 12px; }
 #status { font-size: 11px; }
 .item-meta { font-size: 10.5px; }
 dialog .primary { font-size: 12px; }
@@ -331,11 +349,12 @@ dialog .primary { font-size: 12px; }
 #editor .milkdown .ProseMirror { -webkit-tap-highlight-color: transparent; }
 
 /* ---------- Checklists, Google Docs style ---------- */
-#editor .milkdown .milkdown-list-item-block .label.unchecked svg { fill: var(--muted); }
-#editor .milkdown .milkdown-list-item-block .label.checked svg { fill: var(--accent); }
+#editor .milkdown .milkdown-list-item-block .label.unchecked { color: var(--muted); }
+#editor .milkdown .milkdown-list-item-block .label.checked { color: var(--accent); }
 #editor .milkdown .milkdown-list-item-block .label-wrapper:has(.label.checked, .label.unchecked) { cursor: pointer; }
 #editor .milkdown .milkdown-list-item-block:has(> .list-item > .label-wrapper .label.checked) > .list-item > .children > .content-dom > :is(p, h1, h2, h3, h4, h5, h6) {
   text-decoration: line-through;
+  text-decoration-thickness: 1px;
   text-decoration-color: color-mix(in srgb, var(--muted) 80%, transparent);
   color: var(--muted);
 }
@@ -432,9 +451,8 @@ body.touch #editor .milkdown .milkdown-slash-menu .tab-group ul li { padding: 8p
 #note-menu { top: calc(env(safe-area-inset-top) + 58px); right: 14px; }
 #drawer header { position: relative; }
 .header-actions { display: flex; align-items: center; gap: 2px; }
-#filter-btn { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 #filter-btn[hidden] { display: none; }
-#filter-btn svg { width: 14px; height: 14px; }
+#filter-btn svg { width: 18px; height: 18px; }
 #filter-btn.on { color: var(--fg); }
 #filter-btn .chip { height: 20px; font-size: 10.5px; text-transform: none; letter-spacing: .04em; }
 #tag-filter { position: absolute; top: calc(env(safe-area-inset-top) + 56px); left: 12px; right: 12px; min-width: 0; max-height: 50vh; overflow-y: auto; }
@@ -448,3 +466,22 @@ body.touch #editor .milkdown .milkdown-slash-menu .tab-group ul li { padding: 8p
 body[data-font="mono"] { --label-nudge: .2em; }
 body[data-font="serif"] { --label-nudge: .36em; }
 body[data-font="antislop"] { --label-nudge: .22em; }
+
+/* Phone: Checklist button under a selection in a list. */
+#list-pill {
+  position: absolute; left: 50%; transform: translateX(-50%); z-index: 16;
+  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px 0 10px;
+  border: 0; border-radius: 17px; background: var(--fg); color: var(--bg);
+  font: 11.5px var(--ui); letter-spacing: .06em; text-transform: uppercase;
+  box-shadow: 0 6px 20px -8px rgba(0,0,0,.4);
+}
+#list-pill[hidden] { display: none; }
+#list-pill svg { width: 18px; height: 18px; }
+
+/* Carousel: a "+" tile at the end adds more pictures. */
+#editor .milkdown .ProseMirror p:has(> .milkdown-image-inline ~ .milkdown-image-inline)::after {
+  content: "+"; flex: 0 0 64px; display: grid; place-items: center; cursor: pointer;
+  border: 1px dashed var(--line); border-radius: 6px; color: var(--muted);
+  font: 300 28px var(--ui);
+}
+#editor .milkdown .ProseMirror p:has(> .milkdown-image-inline ~ .milkdown-image-inline):hover::after { color: var(--fg); border-color: var(--muted); }

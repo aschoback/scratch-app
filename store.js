@@ -97,7 +97,7 @@ export function withPinned(frontmatter, on) {
 export function titleOf(body) {
   const line = (body || '').split('\n').map(l => l.trim()).find(l => l && !l.startsWith('!['));
   if (!line) return 'Untitled';
-  return line.replace(/^#+\s*/, '').replace(/[*_`~>]/g, '').trim().slice(0, 80) || 'Untitled';
+  return line.replace(/^#+\s*/, '').replace(/^([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/, '').replace(/[*_`~>]/g, '').trim().slice(0, 80) || 'Untitled';
 }
 function slugify(s) {
   return s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')

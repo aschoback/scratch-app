@@ -81,7 +81,9 @@ async function openDraft(rec, { save = true } = {}) {
       // The drawn cursor hides the native caret and selection handles on phones.
       [Crepe.Feature.Cursor]: { virtual: !touch },
       [Crepe.Feature.ImageBlock]: { onUpload: uploadImage, proxyDomURL: displayImage },
-      [Crepe.Feature.BlockEdit]: { buildMenu: addStyleItems },
+      [Crepe.Feature.BlockEdit]: { buildMenu: addStyleItems, listGroup: { taskList: { label: 'Checklist' } } },
+      [Crepe.Feature.ListItem]: { checkBoxCheckedIcon: CHECKED_ICON, checkBoxUncheckedIcon: UNCHECKED_ICON },
+      [Crepe.Feature.Toolbar]: { buildToolbar: addToolbarItems },
     },
   });
   crepe.on(l => l.markdownUpdated((_ctx, md) => onEdit(md)));
@@ -98,6 +100,19 @@ const editorView = () => { try { return crepe?.editor.ctx.get('editorView'); } c
 function run(name, payload) {
   if (!crepe) return;
   crepe.editor.action(ctx => ctx.get('commands').call(name, payload));
+}
+
+// Checkboxes drawn with a finer line than Crepe's.
+const UNCHECKED_ICON = '<svg viewBox="0 0 24 24" width="24" height="24"><rect x="4.75" y="4.75" width="14.5" height="14.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
+const CHECKED_ICON = '<svg viewBox="0 0 24 24" width="24" height="24"><rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor"/><path d="m8.2 12.2 2.6 2.6 5-5.4" fill="none" stroke="var(--bg)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+// Selection toolbar (desktop): a Checklist button that turns the selected lines or lists into a checklist.
+function addToolbarItems(builder) {
+  builder.addGroup('lists', 'Lists').addItem('checklist', {
+    icon: UNCHECKED_ICON, label: 'Checklist',
+    active: ctx => listsInSelection(ctx.get('editorView').state).every(l => l.kind === 'task') && listsInSelection(ctx.get('editorView').state).length > 0,
+    onRun: ctx => toggleChecklist(ctx.get('editorView')),
+  });
 }
 
 // "/" menu: Bold and Italic, right after "Text". They switch the style on for what you type next.
@@ -147,6 +162,31 @@ function addStyleItems(builder) {
   });
 }
 
+// The "+" at the end of a carousel, and the "+" beside it on desktop, add pictures to that carousel.
+const isCarousel = el => el?.matches?.('.ProseMirror > p') && el.querySelectorAll(':scope > .milkdown-image-inline').length > 1;
+function carouselPos(p) { const v = editorView(); return v.posAtDOM(p, 0) - 1; }
+document.addEventListener('click', e => {
+  const p = e.target;
+  if (!isCarousel(p)) return;
+  const imgs = p.querySelectorAll(':scope > .milkdown-image-inline');
+  if (e.clientX <= imgs[imgs.length - 1].getBoundingClientRect().right) return;
+  e.preventDefault();
+  pickCarousel(carouselPos(p));
+});
+function handleCarousel(e) {
+  const add = e.target.closest?.('.milkdown-block-handle .operation-item.add');
+  if (!add) return null;
+  const y = add.getBoundingClientRect().top + 4;
+  const p = [...document.querySelectorAll('.ProseMirror > p')].find(el => { const r = el.getBoundingClientRect(); return y >= r.top - 8 && y <= r.bottom; });
+  return isCarousel(p) ? p : null;
+}
+for (const type of ['pointerdown', 'pointerup', 'click']) document.addEventListener(type, e => {
+  const p = handleCarousel(e);
+  if (!p) return;
+  e.preventDefault(); e.stopImmediatePropagation(); // instead of Crepe's "new line below"
+  if (type === 'pointerup' || (type === 'click' && e.detail === 0)) pickCarousel(carouselPos(p));
+}, true);
+
 // ---------- Lists ----------
 // The list the cursor is in: its node, position, and kind (bullet, ordered or task).
 function listAt(state) {
@@ -189,6 +229,30 @@ function setListKind(view, list, kind) {
   });
   view.dispatch(tr);
 }
+// Every list the selection touches (outermost lists only for nested ones it fully covers).
+function listsInSelection(state) {
+  const { from, to } = state.selection;
+  const lists = [];
+  state.doc.nodesBetween(from, to, (node, pos) => {
+    if (node.type.name !== 'bullet_list' && node.type.name !== 'ordered_list') return true;
+    const first = node.firstChild;
+    lists.push({ node, pos, kind: node.type.name === 'ordered_list' ? 'ordered' : first?.attrs.checked != null ? 'task' : 'bullet' });
+    return false;
+  });
+  return lists;
+}
+// Highlight some list lines (or plain lines) and make them a checklist; again to go back to bullets.
+function toggleChecklist(view) {
+  const lists = listsInSelection(view.state);
+  if (!lists.length) { crepe.editor.action(ctx => ctx.get('commands').call('ToggleTaskList')); return; }
+  const kind = lists.every(l => l.kind === 'task') ? 'bullet' : 'task';
+  // Later lists first, so earlier positions stay valid.
+  for (const l of lists.reverse()) {
+    const node = view.state.doc.nodeAt(l.pos);
+    setListKind(view, { node, pos: l.pos }, kind);
+  }
+}
+
 // Enter on an empty list line steps out: one level when nested, out of the list at the top.
 function emptyListEnter(view, e) {
   if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return false;
@@ -201,13 +265,35 @@ function emptyListEnter(view, e) {
   return view.state.doc !== before;
 }
 
+// On phones there is no selection toolbar, so a small Checklist button appears under a selection
+// that touches a list (below it, out of the way of the phone's own Copy/Paste bubble).
+const pill = Object.assign(document.createElement('button'), { type: 'button', id: 'list-pill' });
+pill.hidden = true;
+document.body.append(pill);
+pill.addEventListener('pointerdown', e => e.preventDefault()); // keep the selection
+pill.addEventListener('click', () => { const v = editorView(); if (v) { toggleChecklist(v); v.focus(); } placePill(); });
+function placePill() {
+  const view = touch ? editorView() : null;
+  const sel = view?.state.selection;
+  const lists = sel && !sel.empty && view.hasFocus() ? listsInSelection(view.state) : [];
+  if (!lists.length) { pill.hidden = true; return; }
+  const allTask = lists.every(l => l.kind === 'task');
+  pill.innerHTML = (allTask ? icon('list') : UNCHECKED_ICON) + `<span>${allTask ? 'Bullets' : 'Checklist'}</span>`;
+  const end = view.coordsAtPos(sel.to);
+  pill.style.top = `${end.bottom + scrollY + 14}px`;
+  pill.hidden = false;
+}
+document.addEventListener('selectionchange', () => requestAnimationFrame(placePill));
+
 // ---------- Image carousels ----------
 // Two or more images on one line show as a swipeable carousel (see styles.css). In the Markdown
 // that is simply `![](a) ![](b) ![](c)` on one line, so it also reads fine on GitHub.
 const carouselIcon = `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M7 5h10a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm1 2v10h8V7H8ZM2 7h2v10H2V7Zm18 0h2v10h-2V7Z"/></svg>`;
 const carouselInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true, hidden: true });
 document.body.append(carouselInput);
-function pickCarousel() {
+let carouselTarget = null; // position of the carousel to add to, or null for a new one
+function pickCarousel(target = null) {
+  carouselTarget = target;
   carouselInput.value = '';
   carouselInput.click();
 }
@@ -218,6 +304,15 @@ carouselInput.addEventListener('change', async () => {
   for (const f of files) srcs.push(await uploadImage(f)); // one at a time, so GitHub writes don't collide
   const view = editorView();
   const { schema } = view.state;
+  const target = carouselTarget != null && view.state.doc.nodeAt(carouselTarget);
+  if (target && target.type.name === 'paragraph') {
+    const end = carouselTarget + target.nodeSize - 1;
+    const add = srcs.flatMap(src => [schema.text(' '), schema.nodes.image.create({ src, alt: '' })]);
+    view.dispatch(view.state.tr.insert(end, add));
+    carouselTarget = null;
+    setStatus();
+    return;
+  }
   const node = srcs.length === 1
     ? schema.nodes['image-block'].create({ src: srcs[0] })
     : schema.nodes.paragraph.create(null, srcs.flatMap((src, i) =>
@@ -369,7 +464,6 @@ function renderTags({ editing = false } = {}) {
   input.onkeydown = e => {
     if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); closing = true; commit(true); }
     else if (e.key === 'Escape') { closing = true; renderTags(); }
-    else if (e.key === 'Backspace' && !input.value && tags.length) { closing = true; setCurrentTags(tags.slice(0, -1)); renderTags({ editing: true }); }
   };
   input.onblur = () => { if (!closing) commit(false); };
   ui.tagbar.append(input, options);
@@ -468,8 +562,8 @@ async function renderList() {
   // Tag filter: one button in the header; the tags open in a short list.
   const filterBtn = $('#filter-btn');
   filterBtn.hidden = !tags.length;
-  filterBtn.innerHTML = icon('filter') + `<span>${tagFilter ? '' : 'Filter'}</span>`;
-  if (tagFilter) filterBtn.querySelector('span').append(chip(tagFilter));
+  filterBtn.innerHTML = icon('filter');
+  if (tagFilter) filterBtn.append(chip(tagFilter));
   filterBtn.classList.toggle('on', !!tagFilter);
   ui.tagFilter.innerHTML = '';
   const option = (label, value, count) => {
@@ -530,6 +624,15 @@ async function renderList() {
       act('trash', 'Delete', () => removeDraft(d.id), 'danger'));
     li.prepend(actions);
     if (touch) swipeable(li);
+    else {
+      // With a mouse: a quiet "⋯" on hover (or right-click) slides the row open, as a swipe does on the phone.
+      const more = document.createElement('button');
+      more.type = 'button'; more.className = 'item-more'; more.innerHTML = icon('more');
+      more.setAttribute('aria-label', 'Pin or delete'); more.title = 'Pin or delete';
+      more.onclick = e => { e.stopPropagation(); li.classList.contains('open') ? closeSwipe(li) : openRow(li); };
+      body.append(more);
+      li.addEventListener('contextmenu', e => { e.preventDefault(); openRow(li); });
+    }
     ui.list.append(li);
   }
   renderStreak();
@@ -591,6 +694,14 @@ function closeSwipe(li) {
   li.querySelector('.item-body').style.width = '';
   setTimeout(() => { if (!li.classList.contains('open')) li.classList.remove('swiping'); }, 220);
 }
+function openRow(li) {
+  ui.list.querySelectorAll('.item.open').forEach(o => { if (o !== li) closeSwipe(o); });
+  li.classList.add('swiping', 'open');
+  li.querySelector('.item-body').style.width = `calc(100% - ${ACTION}px)`;
+}
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest('.item.open')) ui.list.querySelectorAll('.item.open').forEach(closeSwipe);
+});
 function swipeable(li) {
   const body = li.querySelector('.item-body');
   let x0 = 0, y0 = 0, dx = 0, tracking = false, horizontal = null;
@@ -644,6 +755,10 @@ const ICONS = {
   filter: '<path d="M3 5h18l-7 8.5V19l-4 2v-7.5L3 5z"/>',
   copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  list: '<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>',
   flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
   trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
 };
@@ -851,6 +966,8 @@ $('#disconnect').onclick = () => {
 ui.menuBtn.onclick = () => toggleDrawer();
 ui.scrim.onclick = () => toggleDrawer(false);
 ui.newBtn.onclick = createDraft;
+ui.newBtn.innerHTML = icon('plus');
+$('#settings-btn').innerHTML = icon('settings');
 $('#settings-btn').onclick = openSettings;
 $('#sync-btn').onclick = () => gh ? runSync() : openSettings();
 
