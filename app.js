@@ -390,6 +390,71 @@ function listEnter(e) {
   view.someProp('handleKeyDown', f => f(view, enter));
 }
 
+// ---------- Always a line to type on ----------
+// Tapping in the space under the last block gives you a fresh, plain line there, even when the note ends
+// with a list, picture, carousel or quote (otherwise the cursor lands inside that last block).
+ui.doc.addEventListener('click', e => {
+  const view = editorView();
+  if (!view?.editable || e.target.closest?.('.milkdown-list-item-block, .milkdown-image-block, .milkdown-image-inline, a, button')) return;
+  const { doc, schema } = view.state;
+  const last = doc.lastChild;
+  const lastDom = last && view.nodeDOM(doc.content.size - last.nodeSize);
+  if (!lastDom?.getBoundingClientRect || e.clientY <= lastDom.getBoundingClientRect().bottom) return;
+  let tr = view.state.tr;
+  if (!(last.type.name === 'paragraph' && last.content.size === 0)) tr = tr.insert(doc.content.size, schema.nodes.paragraph.create());
+  tr = tr.setSelection(view.state.selection.constructor.near(tr.doc.resolve(tr.doc.content.size - 1)));
+  view.dispatch(tr.scrollIntoView());
+  view.focus();
+});
+
+// ---------- Swipe for the drawer (phones) ----------
+// Swipe right anywhere to pull the drawer out (it follows your finger); swipe left to put it away.
+(() => {
+  if (!touch) return;
+  const drawer = $('#drawer'), scrim = ui.scrim;
+  let x0, y0, t0, mode = null, decided = false, width = 0, dx = 0;
+  const isOpen = () => ui.chrome.classList.contains('drawer-open');
+  const blocked = el => el.closest?.('.item, .milkdown-image-inline, .milkdown-image-block, table, .milkdown-slash-menu, .milkdown-toolbar, input, dialog, .popover, #list-pill');
+  document.addEventListener('touchstart', e => {
+    mode = null; decided = false;
+    if (e.touches.length !== 1 || !matchMedia('(max-width: 900px)').matches) return;
+    if (blocked(e.target) || ui.settings.open) return;
+    const sel = getSelection();
+    if (!isOpen() && sel && !sel.isCollapsed) return; // dragging a selection
+    const t = e.touches[0];
+    x0 = t.clientX; y0 = t.clientY; t0 = Date.now(); dx = 0;
+    mode = isOpen() ? 'close' : 'open';
+  }, { passive: true, capture: true });
+  document.addEventListener('touchmove', e => {
+    if (!mode) return;
+    const t = e.touches[0];
+    dx = t.clientX - x0;
+    const dy = t.clientY - y0;
+    if (!decided) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      // Only a mostly sideways move, in the right direction, counts.
+      if (Math.abs(dx) < Math.abs(dy) * 1.5 || (mode === 'open' ? dx < 0 : dx > 0)) { mode = null; return; }
+      decided = true;
+      width = drawer.getBoundingClientRect().width;
+      drawer.style.transition = scrim.style.transition = 'none';
+      if (mode === 'open') { document.activeElement?.blur?.(); renderList(); }
+    }
+    const shown = mode === 'open' ? Math.min(Math.max(dx, 0), width) : Math.max(width + Math.min(dx, 0), 0);
+    drawer.style.transform = `translateX(${shown - width}px)`;
+    scrim.style.opacity = String(shown / width);
+  }, { passive: true, capture: true });
+  const end = () => {
+    if (!mode || !decided) { mode = null; return; }
+    const fast = Math.abs(dx) / Math.max(Date.now() - t0, 1) > 0.5;
+    const open = mode === 'open' ? (dx > width / 3 || (fast && dx > 30)) : !(dx < -width / 3 || (fast && dx < -30));
+    drawer.style.transition = scrim.style.transition = drawer.style.transform = scrim.style.opacity = '';
+    toggleDrawer(open);
+    mode = null;
+  };
+  document.addEventListener('touchend', end, { capture: true });
+  document.addEventListener('touchcancel', end, { capture: true });
+})();
+
 // ---------- Haptics ----------
 // Android: the Vibration API. iPhone has no such API, but Safari (iOS 18+) gives a haptic tick when a
 // "switch" checkbox is toggled, including through its label, so a hidden one stands in.
@@ -551,6 +616,8 @@ function renderTags({ editing = false } = {}) {
 }
 
 function onEdit(md) {
+  // An empty last line (see "always a line to type on") is stored as "<br />"; leave those off the file.
+  md = md.replace(/(?:\n[ \t]*<br\s*\/?>[ \t]*)+\s*$/, '\n');
   if (!current || md === current.body) return;
   current.body = md;
   current.dirty = true;
