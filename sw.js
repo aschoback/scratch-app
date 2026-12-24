@@ -1,13 +1,13 @@
 // Offline support. App files: network first, cache as fallback (so updates show up).
 // Pinned CDN files (the editor library): cache first, since versioned URLs never change.
 // GitHub API calls are never cached.
-const CACHE = 'scratch-v29';
+const CACHE = 'scratch-v30';
 const SHELL = ['./', './index.html', './app.js', './store.js', './github.js', './styles.css', './vendor/crepe-common.css',
   './manifest.webmanifest', './fonts/PaperMono.woff2', './fonts/EBGaramond-latin.woff2',
   './fonts/EBGaramond-Italic-latin.woff2', './fonts/SlopSans.woff2', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'no-cache' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -31,7 +31,9 @@ self.addEventListener('fetch', e => {
   }
 
   if (url.origin === location.origin) {
-    e.respondWith(fetch(req).then(res => {
+    // no-cache: always check with the server (a cheap "not modified" when nothing changed), so a new
+    // version isn't held back by the browser's own 10-minute cache of GitHub Pages files.
+    e.respondWith(fetch(req, { cache: 'no-cache' }).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req, { ignoreSearch: true }).then(hit => hit || caches.match('./index.html'))));

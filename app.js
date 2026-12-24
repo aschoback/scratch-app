@@ -1043,7 +1043,24 @@ addEventListener('offline', () => setStatus());
 setInterval(() => { if (document.visibilityState === 'visible' && Date.now() - lastEdit > PUSH_AFTER) scheduleSync(0); }, 60_000);
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
+    // A phone keeps the app open in the background for days, so look for a new version whenever it
+    // comes back to the front, and once an hour while open.
+    const check = () => reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+    setInterval(check, 3_600_000);
+  }).catch(() => {});
+  // A new version has taken over: reload into it, once you're not in the middle of writing.
+  let controlled = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!controlled) { controlled = true; return; } // first install, nothing old to replace
+    const reload = async () => {
+      if (ui.doc.contains(document.activeElement) && document.visibilityState === 'visible') return setTimeout(reload, 5000);
+      await flushSave();
+      location.reload();
+    };
+    reload();
+  });
 }
 
 // ---------- Start ----------
