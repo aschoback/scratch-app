@@ -390,6 +390,35 @@ function listEnter(e) {
   view.someProp('handleKeyDown', f => f(view, enter));
 }
 
+// ---------- Haptics ----------
+// Android: the Vibration API. iPhone has no such API, but Safari (iOS 18+) gives a haptic tick when a
+// "switch" checkbox is toggled, including through its label, so a hidden one stands in.
+const hapticSwitch = (() => {
+  const label = document.createElement('label');
+  label.setAttribute('aria-hidden', 'true');
+  label.style.cssText = 'position:fixed;left:-200px;top:0;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none';
+  const input = Object.assign(document.createElement('input'), { type: 'checkbox', tabIndex: -1 });
+  input.setAttribute('switch', '');
+  label.append(input);
+  document.body.append(label);
+  return label;
+})();
+function haptic() {
+  if (!touch) return;
+  if (typeof navigator.vibrate === 'function') navigator.vibrate(12);
+  else {
+    const had = document.activeElement;
+    hapticSwitch.click();
+    // Don't let the hidden switch take focus (that would close the keyboard).
+    if (document.activeElement !== had && had?.focus) had.focus({ preventScroll: true });
+  }
+}
+// Ticking a checkbox (Crepe toggles it on pointerdown; the click that follows counts as a tap,
+// which iOS needs before it will buzz).
+document.addEventListener('click', e => {
+  if (e.target.closest?.('.milkdown-list-item-block .label-wrapper')?.querySelector('.label.checked, .label.unchecked')) haptic();
+}, true);
+
 function setChecked(checked) {
   const view = editorView();
   const { $from } = view.state.selection;

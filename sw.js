@@ -1,7 +1,7 @@
 // Offline support. App files: network first, cache as fallback (so updates show up).
 // Pinned CDN files (the editor library): cache first, since versioned URLs never change.
 // GitHub API calls are never cached.
-const CACHE = 'scratch-v31';
+const CACHE = 'scratch-v32';
 const SHELL = ['./', './index.html', './app.js', './store.js', './github.js', './styles.css', './vendor/crepe-common.css',
   './manifest.webmanifest', './fonts/PaperMono.woff2', './fonts/EBGaramond-latin.woff2',
   './fonts/EBGaramond-Italic-latin.woff2', './fonts/SlopSans.woff2', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
