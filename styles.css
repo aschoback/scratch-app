@@ -343,6 +343,9 @@ body.touch #editor .milkdown .milkdown-block-handle { display: none; }
 #editor .milkdown { --crepe-z-index-floating: 15; }
 
 /* "/" menu on touch screens: bigger rows, and short enough to fit above the keyboard. */
-body.touch #editor .milkdown .milkdown-slash-menu .menu-groups { max-height: 230px; }
-body.touch #editor .milkdown .milkdown-slash-menu .menu-groups .menu-group li { padding: 11px 10px; min-width: 220px; }
+/* Compact, so it fits between the cursor and the top of the screen when there's no room below. */
+body.touch #editor .milkdown .milkdown-slash-menu .menu-groups { max-height: 168px; padding-top: 2px; }
+body.touch #editor .milkdown .milkdown-slash-menu .menu-groups .menu-group h6 { display: none; }
+body.touch #editor .milkdown .milkdown-slash-menu .menu-groups .menu-group li { padding: 9px 10px; min-width: 220px; }
+body.touch #editor .milkdown .milkdown-slash-menu .tab-group { padding-top: 2px; }
 body.touch #editor .milkdown .milkdown-slash-menu .tab-group ul li { padding: 8px 10px; }

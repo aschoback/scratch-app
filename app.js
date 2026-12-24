@@ -87,6 +87,7 @@ async function openDraft(rec, { save = true } = {}) {
   crepe.on(l => l.markdownUpdated((_ctx, md) => onEdit(md)));
   await crepe.create();
   editorView()?.setProps({ handleTextInput: checklistShortcut });
+  if (touch) editorView()?.dom.addEventListener('beforeinput', listEnter);
   updateWords(rec.body);
   renderTags();
   renderList();
@@ -123,6 +124,7 @@ function addStyleItems(builder) {
 
 // Google Docs style: "[] " (or "[x] ") at the start of a line starts a checklist.
 function checklistShortcut(view, from, to, text) {
+  if (text === '/') return slashInList(view);
   if (text !== ' ') return false;
   const { $from } = view.state.selection;
   if ($from.parent.type.name !== 'paragraph') return false;
@@ -142,6 +144,32 @@ function checklistShortcut(view, from, to, text) {
     if (checked) setChecked(true);
   }
   return true;
+}
+
+// The "/" menu normally stays shut inside lists; open it there too, on an empty item.
+function slashInList(view) {
+  const { $from, empty } = view.state.selection;
+  if (!empty || $from.parent.content.size || $from.depth < 2 || $from.node(-1).type.name !== 'list_item') return false;
+  setTimeout(() => {
+    try { crepe.editor.ctx.get('menuAPICtx').show(view.state.selection.from); } catch {}
+  }, 0);
+  return false; // the "/" is still typed as usual
+}
+
+// Return on an empty list item ends the list. On iPhone the keyboard splits list items by itself,
+// which keeps adding empty bullets; hand Return in lists to the editor instead.
+function listEnter(e) {
+  if (e.inputType !== 'insertParagraph') return;
+  const view = editorView();
+  if (!view) return;
+  const { $from } = view.state.selection;
+  let inItem = false;
+  for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === 'list_item') { inItem = true; break; }
+  if (!inItem) return;
+  e.preventDefault();
+  if (view.input) view.input.lastIOSEnter = 0; // the editor would otherwise press Return again a moment later
+  const enter = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true });
+  view.someProp('handleKeyDown', f => f(view, enter));
 }
 
 function setChecked(checked) {
