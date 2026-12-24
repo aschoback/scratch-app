@@ -107,21 +107,6 @@ body[data-font="mono"] #editor .milkdown .ProseMirror p { font-size: 17px; line-
 .choice .label { color: var(--muted); padding: 6px 4px 6px 8px; }
 .choice .text-btn[aria-pressed="true"] { color: var(--fg); background: color-mix(in srgb, var(--fg) 7%, transparent); }
 
-/* ---------- Antislop font (Slop Sans, by Context.dev, SIL OFL: fonts/SlopSans-OFL.txt) ---------- */
-/* The font underlines stock AI phrases through contextual alternates. Only downloaded when chosen. */
-@font-face {
-  font-family: "Slop Sans";
-  src: url("fonts/SlopSans.woff2") format("woff2");
-  font-display: swap;
-}
-body[data-font="antislop"] { --write: "Slop Sans", var(--sans); }
-body[data-font="antislop"] #editor .milkdown .ProseMirror,
-body[data-font="antislop"] #editor .milkdown .ProseMirror :is(p, h1, h2, h3, h4, h5, h6, li, blockquote) {
-  font-family: "Slop Sans", var(--sans);
-  font-feature-settings: "calt" 1;
-  letter-spacing: normal;
-}
-
 /* ---------- Floating chrome ---------- */
 .chrome { position: fixed; z-index: 20; transition: opacity .35s ease, transform .35s ease; }
 body.typing .chrome { opacity: 0; pointer-events: none; transform: translateY(-8px); }
@@ -188,9 +173,9 @@ body.drawer-open #drawer { transform: none; }
 .item.active .item-body { background: color-mix(in srgb, var(--fg) 8%, var(--panel)); }
 /* Swiped (or "⋯"): a focused view of just this draft, for pinning or deleting. */
 .item.open .item-body { background: color-mix(in srgb, var(--fg) 12%, var(--panel)); }
-.item.open .item-tags { display: none; }
-.item.open { min-height: 56px; display: flex; align-items: center; }
-.item.open .item-body { padding-block: 17px; }
+/* The row keeps its height while focused, so the title stays put; the chips just fade out. */
+.item-tags { transition: opacity .18s ease; }
+.item.swiping .item-tags, .item.open .item-tags { opacity: 0; pointer-events: none; }
 #list:has(.item.open) > :not(.open) { opacity: .35; transition: opacity .2s; }
 /* ...and the draft you're editing drops its highlight, so the swiped one is the only one picked out. */
 #list:has(.item.open) .item.active:not(.open) .item-body { background: var(--panel); }
@@ -480,16 +465,17 @@ body.touch #editor .milkdown .milkdown-slash-menu .tab-group ul li { padding: 8p
 #editor .milkdown .milkdown-list-item-block li .label-wrapper { transform: translateY(var(--label-nudge, 0)); }
 body[data-font="mono"] { --label-nudge: .2em; }
 body[data-font="serif"] { --label-nudge: .36em; }
-body[data-font="antislop"] { --label-nudge: .22em; }
 
 /* Phone: Checklist button under a selection in a list. */
 #list-pill {
   position: absolute; left: 50%; transform: translateX(-50%); z-index: 16;
   display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px 0 10px;
-  border: 0; border-radius: 17px; background: var(--fg); color: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg);
   font: 11.5px var(--ui); letter-spacing: .06em; text-transform: uppercase;
-  box-shadow: 0 6px 20px -8px rgba(0,0,0,.4);
+  box-shadow: 0 6px 24px -8px rgba(0,0,0,.18);
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
 }
+#list-pill:active { background: color-mix(in srgb, var(--fg) 6%, var(--bg)); }
 #list-pill[hidden] { display: none; }
 #list-pill svg { width: 18px; height: 18px; }
 

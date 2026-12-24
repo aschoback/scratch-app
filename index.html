@@ -26,7 +26,7 @@
     // Start loading the chosen writing font right away, so a draft never opens in the wrong font first.
     (function () {
       var f = localStorage.getItem('scratch-app:font');
-      var files = { serif: ['EBGaramond-latin', 'EBGaramond-Italic-latin'], antislop: ['SlopSans'] }[f] || [];
+      var files = { serif: ['EBGaramond-latin', 'EBGaramond-Italic-latin'] }[f] || [];
       files.forEach(function (n) {
         var l = document.createElement('link');
         l.rel = 'preload'; l.as = 'font'; l.type = 'font/woff2'; l.crossOrigin = 'anonymous';
@@ -39,7 +39,7 @@
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <script>document.body.dataset.font = localStorage.getItem('scratch-app:font') || 'mono'; document.body.dataset.space = localStorage.getItem('scratch-app:space') || 'spaced';</script>
+  <script>document.body.dataset.font = localStorage.getItem('scratch-app:font') === 'serif' ? 'serif' : 'mono'; document.body.dataset.space = localStorage.getItem('scratch-app:space') || 'spaced';</script>
   <button id="menu-btn" class="chrome icon-btn" aria-label="Drafts (Ctrl or Cmd + \)" title="Drafts (⌘\)">
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
   </button>
@@ -73,7 +73,6 @@
       <div class="row choice" role="group" aria-label="Writing font">
         <button class="text-btn font-btn" data-font="mono" aria-pressed="true">Paper Mono</button>
         <button class="text-btn font-btn" data-font="serif" aria-pressed="false">Garamond</button>
-        <button class="text-btn font-btn" data-font="antislop" aria-pressed="false" title="Slop Sans: underlines stock AI phrases as you write">Antislop</button>
       </div>
       <div class="row muted">
         <span id="streak" role="img"></span>

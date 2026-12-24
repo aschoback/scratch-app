@@ -30,17 +30,15 @@ function loadGitHub() {
 }
 
 // ---------- Writing font ----------
-// mono = Paper Mono, serif = EB Garamond, antislop = Slop Sans (underlines stock AI phrases)
+// mono = Paper Mono, serif = EB Garamond
 const FONT_KEY = 'scratch-app:font';
-const FONTS = ['mono', 'serif', 'antislop'];
+const FONTS = ['mono', 'serif'];
 function setFont(name) {
   if (!FONTS.includes(name)) name = 'mono';
   document.body.dataset.font = name;
   localStorage.setItem(FONT_KEY, name);
   document.querySelectorAll('.font-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.font === name)));
 }
-// A device that had the old "slop check" switched on opens in Antislop.
-if (localStorage.getItem('scratch-app:slop') === '1') localStorage.setItem(FONT_KEY, 'antislop');
 localStorage.removeItem('scratch-app:slop');
 setFont(localStorage.getItem(FONT_KEY));
 document.querySelectorAll('.font-btn').forEach(b => { b.onclick = () => setFont(b.dataset.font); });
@@ -55,7 +53,7 @@ setSpacing(localStorage.getItem('scratch-app:space'));
 document.querySelectorAll('.space-btn').forEach(b => { b.onclick = () => setSpacing(b.dataset.space); });
 // Load the other writing fonts once the app is idle, so switching fonts is instant.
 (window.requestIdleCallback || (fn => setTimeout(fn, 1500)))(() => {
-  ['20px "EB Garamond"', 'italic 20px "EB Garamond"', '20px "Slop Sans"'].forEach(f => document.fonts.load(f).catch(() => {}));
+  ['20px "EB Garamond"', 'italic 20px "EB Garamond"'].forEach(f => document.fonts.load(f).catch(() => {}));
 });
 
 // ---------- State ----------
@@ -103,7 +101,7 @@ async function openDraft(rec, { save = true } = {}) {
   await crepe.create();
   editorView()?.setProps({
     handleTextInput: (view, from, to, text) => carouselTextInput(view, text) || checklistShortcut(view, from, to, text),
-    handleKeyDown: (view, e) => carouselEnter(view, e) || emptyListEnter(view, e),
+    handleKeyDown: (view, e) => carouselEnter(view, e) || emptyListEnter(view, e) || checkedEnter(view, e),
     handlePaste: pasteLinkOverSelection,
   });
   if (touch) editorView()?.dom.addEventListener('beforeinput', listEnter);
@@ -137,6 +135,8 @@ const letterIcon = (ch, style) =>
   `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><text x="12" y="17.5" text-anchor="middle" font-size="17" font-family="Georgia, serif" ${style}>${ch}</text></svg>`;
 function addStyleItems(builder) {
   const items = builder.getGroup('text').group.items;
+  // Four heading sizes are plenty.
+  for (const k of ['h5', 'h6']) { const i = items.findIndex(it => it.key === k); if (i >= 0) items.splice(i, 1); }
   const style = (key, label, icon, command) => ({
     key, label, icon,
     onRun: ctx => {
@@ -313,6 +313,29 @@ function toggleChecklist(view) {
   }
 }
 
+// Enter on a checked-off item: the new item starts unchecked (the editor would copy the tick).
+function checkedEnter(view, e) {
+  if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !view.state.selection.empty) return false;
+  const itemDepth = $p => { let d = $p.depth; while (d > 0 && $p.node(d).type.name !== 'list_item') d--; return d; };
+  const { $from } = view.state.selection;
+  const d = itemDepth($from);
+  if (!d || $from.node(d).attrs.checked !== true) return false;
+  const atStart = $from.parentOffset === 0 && $from.index(d) === 0;
+  const before = view.state.doc;
+  crepe.editor.action(ctx => ctx.get('commands').call('SplitListItem'));
+  if (view.state.doc === before) return false;
+  const state = view.state, $p = state.selection.$from, d2 = itemDepth($p);
+  if (!d2) return true;
+  let pos = $p.before(d2), node = $p.node(d2);
+  if (atStart) { // Enter at the start of a line: the new, empty item is the one above
+    const prev = state.doc.resolve(pos).nodeBefore;
+    if (prev?.type.name !== 'list_item') return true;
+    pos -= prev.nodeSize; node = prev;
+  }
+  view.dispatch(state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, checked: false }));
+  return true;
+}
+
 // Enter on an empty list line steps out: one level when nested, out of the list at the top.
 function emptyListEnter(view, e) {
   if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return false;
@@ -343,7 +366,13 @@ function placePill() {
   pill.style.top = `${end.bottom + scrollY + 14}px`;
   pill.hidden = false;
 }
-document.addEventListener('selectionchange', () => requestAnimationFrame(placePill));
+// Selection updates on phones arrive in bursts (double tap, dragging handles): check now, next frame
+// and once things settle, so the pill shows up reliably.
+let pillTimer;
+document.addEventListener('selectionchange', () => {
+  requestAnimationFrame(placePill);
+  clearTimeout(pillTimer); pillTimer = setTimeout(placePill, 180);
+});
 
 // ---------- Image carousels ----------
 // Two or more images on one line show as a swipeable carousel (see styles.css). In the Markdown
@@ -535,29 +564,50 @@ function haptic() {
 }
 // Ticking a checkbox. Crepe flips the box on touch-down and redraws it straight away, which loses the
 // rest of that tap (iPhone Safari drops its click, and the touch events go to the removed box), so there
-// is no tap left to buzz in. Instead the app flips the box itself, on the tap (click), and buzzes there.
+// is no tap left to buzz in. Instead the app flips the box itself, on the tap, and buzzes there.
 const checkboxOf = t => {
   const wrap = t.closest?.('.milkdown-list-item-block .label-wrapper');
   return wrap?.querySelector('.label.checked, .label.unchecked') ? wrap.closest('.milkdown-list-item-block') : null;
 };
-document.addEventListener('pointerdown', e => {
-  if (!checkboxOf(e.target)) return;
-  e.preventDefault(); e.stopPropagation(); // not Crepe's toggle, and don't move the cursor
-}, true);
-document.addEventListener('click', e => {
-  const block = checkboxOf(e.target);
-  if (!block) return;
-  e.preventDefault(); e.stopPropagation();
+function toggleBox(block) {
   const view = editorView();
   if (!view?.editable) return;
   const $pos = view.state.doc.resolve(view.posAtDOM(block.querySelector('.content-dom'), 0));
   for (let d = $pos.depth; d > 0; d--) {
     const node = $pos.node(d);
     if (node.type.name !== 'list_item' || node.attrs.checked == null) continue;
-    view.dispatch(view.state.tr.setNodeMarkup($pos.before(d), undefined, { ...node.attrs, checked: !node.attrs.checked }));
+    const tr = view.state.tr.setNodeMarkup($pos.before(d), undefined, { ...node.attrs, checked: !node.attrs.checked });
+    view.dispatch(tr);
     haptic();
     return;
   }
+}
+document.addEventListener('pointerdown', e => {
+  if (!checkboxOf(e.target)) return;
+  e.preventDefault(); e.stopPropagation(); // not Crepe's toggle, and don't move the cursor
+}, true);
+// On phones a tap is handled at touchend and the click is cancelled, so ticking a box never puts the
+// cursor there and the keyboard stays down. A tap that turns into a scroll does nothing.
+let boxTouch = null;
+document.addEventListener('touchstart', e => {
+  const block = e.touches.length === 1 && checkboxOf(e.target);
+  boxTouch = block ? { block, x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+}, { capture: true, passive: true });
+document.addEventListener('touchmove', e => {
+  if (boxTouch && Math.hypot(e.touches[0].clientX - boxTouch.x, e.touches[0].clientY - boxTouch.y) > 10) boxTouch = null;
+}, { capture: true, passive: true });
+document.addEventListener('touchend', e => {
+  if (!boxTouch) return;
+  const { block } = boxTouch; boxTouch = null;
+  if (!checkboxOf(e.target)) return;
+  e.preventDefault(); e.stopPropagation();
+  toggleBox(block);
+}, { capture: true, passive: false });
+document.addEventListener('click', e => {
+  const block = checkboxOf(e.target);
+  if (!block) return;
+  e.preventDefault(); e.stopPropagation();
+  toggleBox(block);
 }, true);
 
 function setChecked(checked) {
