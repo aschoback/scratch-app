@@ -810,8 +810,6 @@ async function renderList() {
     prevPinned = pinned;
     li.append(body);
     li.onclick = async () => {
-      if (li.dataset.swiped) { delete li.dataset.swiped; return; }
-      if (li.classList.contains('open')) { closeSwipe(li); return; }
       if (!current || d.id !== current.id) await openDraft(await drafts.get(d.id));
       if (matchMedia('(max-width: 900px)').matches) toggleDrawer(false);
     };
@@ -904,13 +902,21 @@ function openRow(li) {
   li.classList.add('swiping', 'open');
   li.querySelector('.item-body').style.width = `calc(100% - ${ACTION}px)`;
 }
-document.addEventListener('pointerdown', e => {
-  if (!e.target.closest('.item.open')) ui.list.querySelectorAll('.item.open').forEach(closeSwipe);
-});
+// Focused view (a held draft): any tap just leaves it, and doesn't also open a draft or do anything
+// else, except a tap on that draft's own pin or delete button.
+let holdEnded = 0; // the tap that ends a hold isn't a tap
+document.addEventListener('click', e => {
+  if (hapticSwitch.contains(e.target)) return; // the haptic's own click
+  if (Date.now() - holdEnded < 700) { holdEnded = 0; e.preventDefault(); e.stopPropagation(); return; }
+  const open = ui.list.querySelectorAll('.item.open');
+  if (!open.length || e.target.closest('.item.open .item-act, .item-more')) return;
+  e.preventDefault(); e.stopPropagation();
+  open.forEach(closeSwipe);
+}, true);
 // Phones: press and hold a draft to show its pin and delete buttons (hold again, or tap it, to hide them).
 const HOLD_MS = 450;
 function longPressable(li) {
-  let timer = null, x0 = 0, y0 = 0;
+  let timer = null, x0 = 0, y0 = 0, held = false;
   const cancel = () => { clearTimeout(timer); timer = null; };
   li.addEventListener('touchstart', e => {
     if (e.touches.length !== 1 || e.target.closest('.item-act')) return;
@@ -919,9 +925,10 @@ function longPressable(li) {
     cancel();
     timer = setTimeout(() => {
       timer = null;
-      li.dataset.swiped = '1'; // the tap that ends this hold shouldn't open the draft
-      setTimeout(() => delete li.dataset.swiped, 700);
-      haptic();
+      held = true;
+      // Android buzzes now. iPhone only buzzes in answer to a tap, and a finger still down isn't one
+      // yet, so there it comes as you let go.
+      if (typeof navigator.vibrate === 'function') haptic();
       li.classList.contains('open') ? closeSwipe(li) : openRow(li);
     }, HOLD_MS);
   }, { passive: true });
@@ -929,8 +936,14 @@ function longPressable(li) {
     const t = e.touches[0];
     if (Math.abs(t.clientX - x0) > 10 || Math.abs(t.clientY - y0) > 10) cancel(); // scrolling, not holding
   }, { passive: true });
-  li.addEventListener('touchend', cancel);
-  li.addEventListener('touchcancel', cancel);
+  li.addEventListener('touchend', () => {
+    cancel();
+    if (!held) return;
+    held = false;
+    holdEnded = Date.now();
+    if (typeof navigator.vibrate !== 'function') haptic();
+  });
+  li.addEventListener('touchcancel', () => { cancel(); held = false; });
   li.addEventListener('contextmenu', e => e.preventDefault()); // Android's long-press menu
 }
 
@@ -1199,6 +1212,7 @@ addEventListener('keydown', e => {
   else if (mod && e.altKey && (e.key === 'n' || e.code === 'KeyN')) { e.preventDefault(); createDraft(); }
   else if (mod && e.key === 's') { e.preventDefault(); flushSave().then(runSync); }
   else if (mod && e.shiftKey && e.code === 'Digit9' && ui.doc.contains(document.activeElement)) { e.preventDefault(); run('ToggleTaskList'); } // as in Google Docs
+  else if (e.key === 'Escape' && ui.list.querySelector('.item.open')) ui.list.querySelectorAll('.item.open').forEach(closeSwipe);
   else if (e.key === 'Escape' && document.querySelector('.popover:not([hidden])')) closePopovers();
   else if (e.key === 'Escape' && ui.chrome.classList.contains('drawer-open') && !ui.settings.open) toggleDrawer(false);
 });
