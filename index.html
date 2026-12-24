@@ -109,12 +109,10 @@
         <button type="button" id="disconnect" class="text-btn danger">Disconnect</button>
       </div>
       <div id="gh-fields">
-      <p class="hint">Drafts save to <code>drafts/</code> and images to <code>images/</code> in a private repo. Claude Code can then read and edit the same files.</p>
       <label>Owner <input name="owner" placeholder="your-github-username" required autocomplete="off" autocapitalize="off"></label>
       <label>Repo <input name="repo" placeholder="drafts" required autocomplete="off" autocapitalize="off"></label>
       <label>Branch <input name="branch" placeholder="main" autocomplete="off" autocapitalize="off"></label>
       <label>Token <input name="token" type="password" placeholder="github_pat_…" required autocomplete="off"></label>
-      <p class="hint">Use a fine-grained token limited to this one repo, with <b>Contents: Read and write</b>. It stays in this browser only.</p>
       <p id="settings-msg" class="msg"></p>
       <div class="actions">
         <span class="spacer"></span>
