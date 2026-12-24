@@ -101,7 +101,10 @@ async function openDraft(rec, { save = true } = {}) {
   });
   crepe.on(l => l.markdownUpdated((_ctx, md) => onEdit(md)));
   await crepe.create();
-  editorView()?.setProps({ handleTextInput: checklistShortcut, handleKeyDown: emptyListEnter });
+  editorView()?.setProps({
+    handleTextInput: (view, from, to, text) => carouselTextInput(view, text) || checklistShortcut(view, from, to, text),
+    handleKeyDown: (view, e) => carouselEnter(view, e) || emptyListEnter(view, e),
+  });
   if (touch) editorView()?.dom.addEventListener('beforeinput', listEnter);
   updateWords(rec.body);
   renderTags();
@@ -173,6 +176,34 @@ function addStyleItems(builder) {
     key: 'carousel', label: 'Carousel', icon: carouselIcon,
     onRun: ctx => { ctx.get('commands').call('ClearTextInCurrentBlock'); pickCarousel(); },
   });
+}
+
+// A carousel is a line of pictures, not somewhere to write: typing or Enter there goes to the line below
+// (made if needed), so you can always carry on writing after one.
+const isCarouselNode = n => n?.type.name === 'paragraph' && n.childCount > 1 &&
+  [...Array(n.childCount).keys()].filter(i => n.child(i).type.name === 'image').length > 1;
+function lineAfterCarousel(view, tr = view.state.tr, empty = false) {
+  const { $from } = tr.selection;
+  if (!isCarouselNode($from.parent)) return null;
+  const after = $from.after();
+  const next = tr.doc.resolve(after).nodeAfter;
+  const reuse = next?.type.name === 'paragraph' && !isCarouselNode(next) && (!empty || next.content.size === 0);
+  if (!reuse) tr = tr.insert(after, view.state.schema.nodes.paragraph.create());
+  return tr.setSelection(view.state.selection.constructor.near(tr.doc.resolve(after + 1)));
+}
+function carouselTextInput(view, text) {
+  const tr = lineAfterCarousel(view);
+  if (!tr) return false;
+  if (!text.trim()) return true; // a space after the pictures does nothing
+  view.dispatch(tr.insertText(text).scrollIntoView());
+  return true;
+}
+function carouselEnter(view, e) {
+  if (e.key !== 'Enter' && !(e.key === 'ArrowDown' && isCarouselNode(view.state.selection.$from.parent))) return false;
+  const tr = lineAfterCarousel(view, undefined, e.key === 'Enter'); // Enter: a fresh empty line
+  if (!tr) return false;
+  view.dispatch(tr.scrollIntoView());
+  return true;
 }
 
 // The "+" at the end of a carousel, and the "+" beside it on desktop, add pictures to that carousel.
@@ -321,7 +352,9 @@ carouselInput.addEventListener('change', async () => {
   if (target && target.type.name === 'paragraph') {
     const end = carouselTarget + target.nodeSize - 1;
     const add = srcs.flatMap(src => [schema.text(' '), schema.nodes.image.create({ src, alt: '' })]);
-    view.dispatch(view.state.tr.insert(end, add));
+    const tr0 = view.state.tr.insert(end, add);
+    tr0.setSelection(view.state.selection.constructor.near(tr0.doc.resolve(end + add.reduce((n, x) => n + x.nodeSize, 0))));
+    view.dispatch(lineAfterCarousel(view, tr0) || tr0);
     carouselTarget = null;
     setStatus();
     return;
@@ -332,9 +365,15 @@ carouselInput.addEventListener('change', async () => {
         [...(i ? [schema.text(' ')] : []), schema.nodes.image.create({ src, alt: '' })]));
   const { $from } = view.state.selection;
   const block = $from.depth ? $from.before($from.depth) : 0;
-  const tr = $from.parent.content.size === 0 && $from.depth
+  const at = $from.parent.content.size === 0 && $from.depth ? block : $from.after($from.depth);
+  let tr = at === block
     ? view.state.tr.replaceWith(block, $from.after($from.depth), node)  // fill the empty line
-    : view.state.tr.insert($from.after($from.depth), node);              // or go below it
+    : view.state.tr.insert(at, node);                                    // or go below it
+  // Cursor on a plain line below the pictures, ready to keep writing.
+  const below = at + node.nodeSize;
+  const next = tr.doc.resolve(below).nodeAfter;
+  if (!(next?.type.name === 'paragraph' && !isCarouselNode(next))) tr = tr.insert(below, schema.nodes.paragraph.create());
+  tr = tr.setSelection(view.state.selection.constructor.near(tr.doc.resolve(below + 1)));
   view.dispatch(tr.scrollIntoView());
   view.focus();
   setStatus();
