@@ -173,9 +173,11 @@ body.drawer-open #drawer { transform: none; }
 .item.active .item-body { background: color-mix(in srgb, var(--fg) 8%, var(--panel)); }
 /* Swiped (or "⋯"): a focused view of just this draft, for pinning or deleting. */
 .item.open .item-body { background: color-mix(in srgb, var(--fg) 12%, var(--panel)); }
-/* The row keeps its height while focused, so the title stays put; the chips just fade out. */
+/* Focused row: same height, the chips fade out and the title glides down to the middle (no jump). */
 .item-tags { transition: opacity .18s ease; }
+.item-title { transition: transform .2s ease; }
 .item.swiping .item-tags, .item.open .item-tags { opacity: 0; pointer-events: none; }
+.item.open .item-title { transform: translateY(12px); }
 #list:has(.item.open) > :not(.open) { opacity: .35; transition: opacity .2s; }
 /* ...and the draft you're editing drops its highlight, so the swiped one is the only one picked out. */
 #list:has(.item.open) .item.active:not(.open) .item-body { background: var(--panel); }
