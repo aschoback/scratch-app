@@ -2,7 +2,7 @@ import { Crepe } from 'https://esm.sh/@milkdown/crepe@7.26.1';
 import { GitHub, syncErrorMessage } from './github.js';
 import {
   drafts, blobs, sync, newDraft, titleOf, joinFrontmatter, rid,
-  compressImage, blobToB64, blobToDataURL, tagsOf, withTags, cleanTag,
+  compressImage, blobToB64, blobToDataURL, tagsOf, withTags, cleanTag, isPinned, withPinned,
 } from './store.js';
 
 const $ = s => document.querySelector(s);
@@ -389,17 +389,28 @@ async function renderList() {
   const fmOf = d => current && d.id === current.id ? current.frontmatter : d.frontmatter;
   const tags = await allTags();
   if (tagFilter && !tags.includes(tagFilter)) tagFilter = '';
-  ui.tagFilter.hidden = !tags.length;
+  // Tag filter: one button in the header; the tags open in a short list.
+  const filterBtn = $('#filter-btn');
+  filterBtn.hidden = !tags.length;
+  filterBtn.innerHTML = icon('filter') + `<span>${tagFilter ? '' : 'Filter'}</span>`;
+  if (tagFilter) filterBtn.querySelector('span').append(chip(tagFilter));
+  filterBtn.classList.toggle('on', !!tagFilter);
   ui.tagFilter.innerHTML = '';
-  if (tags.length) {
-    const allBtn = document.createElement('button');
-    allBtn.type = 'button'; allBtn.className = 'chip plain'; allBtn.textContent = 'All';
-    allBtn.setAttribute('aria-pressed', String(!tagFilter));
-    allBtn.onclick = () => setTagFilter('');
-    ui.tagFilter.append(allBtn);
-    for (const t of tags) ui.tagFilter.append(chip(t, { pressed: t === tagFilter, onClick: () => setTagFilter(t === tagFilter ? '' : t) }));
-  }
+  const option = (label, value, count) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.setAttribute('role', 'menuitemradio');
+    b.setAttribute('aria-checked', String(tagFilter === value));
+    b.append(value ? chip(label) : label);
+    if (count != null) { const c = document.createElement('span'); c.className = 'count'; c.textContent = count; b.append(c); }
+    b.onclick = () => { closePopovers(); setTagFilter(value); };
+    return b;
+  };
+  const counts = new Map();
+  for (const d of all) for (const t of tagsOf(fmOf(d))) counts.set(t, (counts.get(t) || 0) + 1);
+  ui.tagFilter.append(option('All drafts', '', all.length));
+  for (const t of tags) ui.tagFilter.append(option(t, t, counts.get(t) || 0));
   if (tagFilter) all = all.filter(d => tagsOf(fmOf(d)).includes(tagFilter));
+  all.sort((a, b) => isPinned(fmOf(b)) - isPinned(fmOf(a))); // pinned first, otherwise newest first (stable)
   ui.list.innerHTML = '';
   for (const d of all) {
     const li = document.createElement('li');
@@ -412,6 +423,8 @@ async function renderList() {
     const meta = document.createElement('div');
     meta.className = 'item-meta';
     meta.textContent = relTime(d.updated) + (d.dirty && gh ? ' · not synced' : '');
+    const pinned = isPinned(fmOf(d));
+    if (pinned) { li.classList.add('pinned'); meta.insertAdjacentHTML('afterbegin', icon('pin', 'item-pin')); }
     body.append(t, meta);
     const dTags = tagsOf(fmOf(d));
     if (dTags.length) {
@@ -427,13 +440,20 @@ async function renderList() {
       if (!current || d.id !== current.id) await openDraft(await drafts.get(d.id));
       if (matchMedia('(max-width: 900px)').matches) toggleDrawer(false);
     };
-    if (touch) {
-      const del = document.createElement('button');
-      del.type = 'button'; del.className = 'item-delete'; del.textContent = 'Delete';
-      del.onclick = e => { e.stopPropagation(); removeDraft(d.id); };
-      li.prepend(del);
-      swipeable(li, () => removeDraft(d.id));
-    }
+    const actions = document.createElement('div');
+    actions.className = 'item-actions';
+    const act = (name, label, fn, cls = '') => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = `item-act ${cls}`; b.innerHTML = icon(name);
+      b.setAttribute('aria-label', label); b.title = label;
+      b.onclick = e => { e.stopPropagation(); closeSwipe(li); fn(); };
+      return b;
+    };
+    actions.append(
+      act('pin', pinned ? 'Unpin' : 'Pin', () => togglePin(d.id), pinned ? 'on' : ''),
+      act('trash', 'Delete', () => removeDraft(d.id), 'danger'));
+    li.prepend(actions);
+    if (touch) swipeable(li);
     ui.list.append(li);
   }
 }
@@ -456,25 +476,14 @@ async function createDraft() {
   toggleDrawer(false);
 }
 
-async function deleteCurrent() {
-  if (!current) return;
-  if (!confirm(`Delete “${titleOf(current.body)}”?`)) return;
-  const rec = { ...current, deleted: true, dirty: false };
-  current = null;
-  if (rec.path) await drafts.put(rec); else await drafts.del(rec.id);
-  const next = (await sortedDrafts())[0];
-  await openDraft(next || await freshDraft());
-  scheduleSync(500);
-}
-
 // ---------- Swipe a draft left to delete it (touch screens) ----------
-const ACTION = 88; // width of the Delete button
+const ACTION = 100; // room for the pin and trash buttons
 function closeSwipe(li) {
-  li.classList.remove('open', 'armed');
+  li.classList.remove('open');
   li.querySelector('.item-body').style.width = '';
   setTimeout(() => { if (!li.classList.contains('open')) li.classList.remove('swiping'); }, 220);
 }
-function swipeable(li, onDelete) {
+function swipeable(li) {
   const body = li.querySelector('.item-body');
   let x0 = 0, y0 = 0, dx = 0, tracking = false, horizontal = null;
   li.addEventListener('touchstart', e => {
@@ -493,8 +502,8 @@ function swipeable(li, onDelete) {
       li.classList.add('swiping');
     }
     dx = Math.min(0, mx - (li.classList.contains('open') ? ACTION : 0));
+    dx = Math.max(dx, -ACTION - 24); // a little give past the buttons, no further
     body.style.width = `calc(100% - ${-dx}px)`; // the row narrows from the right, so the title stays visible
-    li.classList.toggle('armed', dx < -li.offsetWidth * 0.6);
   }, { passive: true });
   const end = () => {
     if (!tracking) return;
@@ -503,10 +512,7 @@ function swipeable(li, onDelete) {
     if (!horizontal) return;
     li.dataset.swiped = '1'; // this touch was a swipe, not a tap
     setTimeout(() => delete li.dataset.swiped, 400);
-    if (dx < -li.offsetWidth * 0.6) {
-      body.style.width = '0px';
-      setTimeout(onDelete, 180);
-    } else if (dx < -ACTION / 2) {
+    if (dx < -ACTION / 2) {
       li.classList.add('open');
       body.style.width = `calc(100% - ${ACTION}px)`;
     } else closeSwipe(li);
@@ -514,6 +520,24 @@ function swipeable(li, onDelete) {
   li.addEventListener('touchend', end);
   li.addEventListener('touchcancel', end);
 }
+
+async function togglePin(id) {
+  const fm = current && current.id === id ? current.frontmatter : (await drafts.get(id))?.frontmatter;
+  const next = withPinned(fm, !isPinned(fm));
+  if (current && current.id === id) { current.frontmatter = next; current.dirty = true; await flushSave(); }
+  else await drafts.update(id, rec => rec && { ...rec, frontmatter: next, dirty: true });
+  renderList();
+  scheduleSync(1500);
+}
+
+// Stroke icons (paths from Lucide, ISC licence).
+const ICONS = {
+  pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
+  filter: '<path d="M3 5h18l-7 8.5V19l-4 2v-7.5L3 5z"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
+};
+const icon = (name, cls = '') =>
+  `<svg class="${cls}" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 
 // Deletes a draft, with a few seconds to undo before it's removed from GitHub too.
 let undoTimer = null;
@@ -718,9 +742,33 @@ ui.scrim.onclick = () => toggleDrawer(false);
 ui.newBtn.onclick = createDraft;
 $('#settings-btn').onclick = openSettings;
 $('#sync-btn').onclick = () => gh ? runSync() : openSettings();
-$('#delete-btn').onclick = deleteCurrent;
-$('#download-btn').onclick = download;
-$('#copy-btn').onclick = copyMarkdown;
+
+// ---------- Popovers: the note's "⋯" menu and the tag filter ----------
+function closePopovers(except) {
+  document.querySelectorAll('.popover').forEach(p => { if (p !== except) p.hidden = true; });
+  document.querySelectorAll('[aria-haspopup]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+}
+function togglePopover(btn, pop) {
+  const open = pop.hidden;
+  closePopovers(pop);
+  pop.hidden = !open;
+  btn.setAttribute('aria-expanded', String(open));
+}
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest('.popover, [aria-haspopup]')) closePopovers();
+});
+$('#filter-btn').onclick = () => togglePopover($('#filter-btn'), ui.tagFilter);
+$('#more-btn').onclick = () => {
+  const pinBtn = $('#note-menu [data-act=pin]');
+  pinBtn.textContent = isPinned(current?.frontmatter) ? 'Unpin' : 'Pin';
+  togglePopover($('#more-btn'), $('#note-menu'));
+};
+$('#note-menu').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (!b || !current) return;
+  closePopovers();
+  ({ pin: () => togglePin(current.id), copy: copyMarkdown, download, delete: () => removeDraft(current.id) })[b.dataset.act]();
+});
 
 addEventListener('keydown', e => {
   const mod = e.metaKey || e.ctrlKey;
@@ -728,6 +776,7 @@ addEventListener('keydown', e => {
   else if (mod && e.altKey && (e.key === 'n' || e.code === 'KeyN')) { e.preventDefault(); createDraft(); }
   else if (mod && e.key === 's') { e.preventDefault(); flushSave().then(runSync); }
   else if (mod && e.shiftKey && e.code === 'Digit9' && ui.doc.contains(document.activeElement)) { e.preventDefault(); run('ToggleTaskList'); } // as in Google Docs
+  else if (e.key === 'Escape' && document.querySelector('.popover:not([hidden])')) closePopovers();
   else if (e.key === 'Escape' && ui.chrome.classList.contains('drawer-open') && !ui.settings.open) toggleDrawer(false);
 });
 

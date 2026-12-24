@@ -84,6 +84,16 @@ export function withTags(frontmatter, tags) {
   return fm;
 }
 
+// Pinned drafts carry `pinned: true` in their front matter, so the pin syncs like the text does.
+export function isPinned(frontmatter) {
+  return /^pinned:[ \t]*true[ \t]*$/m.test(frontmatter || '');
+}
+export function withPinned(frontmatter, on) {
+  let fm = (frontmatter || '').replace(/^pinned:.*\r?\n/m, '');
+  if (on) fm = fm ? fm.replace(/\r?\n---\r?\n?$/, '\npinned: true\n---\n') : '---\npinned: true\n---\n';
+  return fm.replace(/^---\r?\n---\r?\n$/, '');
+}
+
 export function titleOf(body) {
   const line = (body || '').split('\n').map(l => l.trim()).find(l => l && !l.startsWith('!['));
   if (!line) return 'Untitled';

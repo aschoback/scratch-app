@@ -44,6 +44,17 @@
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
   </button>
 
+  <button id="more-btn" class="chrome icon-btn" aria-label="Note actions" aria-haspopup="menu" aria-expanded="false">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg>
+  </button>
+  <div id="note-menu" class="popover" role="menu" hidden>
+    <button role="menuitem" data-act="pin">Pin</button>
+    <button role="menuitem" data-act="copy">Copy as Markdown</button>
+    <button role="menuitem" data-act="download">Download .md</button>
+    <hr>
+    <button role="menuitem" data-act="delete" class="danger">Delete</button>
+  </div>
+
   <div id="status" class="chrome" data-state="local" role="status" aria-live="polite">
     <span class="dot"></span><span class="label"></span><span class="sep">·</span><span id="words">0 words</span>
   </div>
@@ -52,20 +63,18 @@
   <aside id="drawer" aria-label="Drafts">
     <header>
       <span class="brand">Drafts</span>
-      <button id="new-btn" class="text-btn" title="New draft (⌘⌥N)">+ New</button>
+      <span class="header-actions">
+        <button id="filter-btn" class="text-btn" aria-haspopup="menu" aria-expanded="false" hidden></button>
+        <button id="new-btn" class="text-btn" title="New draft (⌘⌥N)">+ New</button>
+      </span>
     </header>
-    <div id="tag-filter" role="group" aria-label="Filter by tag" hidden></div>
+    <div id="tag-filter" class="popover" role="menu" aria-label="Filter by tag" hidden></div>
     <ul id="list"></ul>
     <footer>
       <div class="row choice" role="group" aria-label="Writing font">
         <button class="text-btn font-btn" data-font="mono" aria-pressed="true">Paper Mono</button>
         <button class="text-btn font-btn" data-font="serif" aria-pressed="false">Garamond</button>
         <button class="text-btn font-btn" data-font="antislop" aria-pressed="false" title="Slop Sans: underlines stock AI phrases as you write">Antislop</button>
-      </div>
-      <div class="row">
-        <button id="copy-btn" class="text-btn" title="Copy this draft as Markdown">Copy</button>
-        <button id="download-btn" class="text-btn" title="Download this draft as a .md file">Download</button>
-        <button id="delete-btn" class="text-btn danger">Delete</button>
       </div>
       <div class="row muted">
         <button id="sync-btn" class="text-btn" title="Sync now (⌘S)"><span id="sync-label">Not connected</span> ↻</button>
