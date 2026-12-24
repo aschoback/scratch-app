@@ -44,6 +44,15 @@ if (localStorage.getItem('scratch-app:slop') === '1') localStorage.setItem(FONT_
 localStorage.removeItem('scratch-app:slop');
 setFont(localStorage.getItem(FONT_KEY));
 document.querySelectorAll('.font-btn').forEach(b => { b.onclick = () => setFont(b.dataset.font); });
+// Space after paragraphs: "spaced" (a gap after each paragraph) or "tight" (none).
+function setSpacing(name) {
+  if (name !== 'tight') name = 'spaced';
+  document.body.dataset.space = name;
+  localStorage.setItem('scratch-app:space', name);
+  document.querySelectorAll('.space-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.space === name)));
+}
+setSpacing(localStorage.getItem('scratch-app:space'));
+document.querySelectorAll('.space-btn').forEach(b => { b.onclick = () => setSpacing(b.dataset.space); });
 // Load the other writing fonts once the app is idle, so switching fonts is instant.
 (window.requestIdleCallback || (fn => setTimeout(fn, 1500)))(() => {
   ['20px "EB Garamond"', 'italic 20px "EB Garamond"', '20px "Slop Sans"'].forEach(f => document.fonts.load(f).catch(() => {}));

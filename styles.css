@@ -489,3 +489,7 @@ body[data-font="antislop"] { --label-nudge: .22em; }
 #editor .milkdown .ProseMirror p:has(> .milkdown-image-inline ~ .milkdown-image-inline):hover::after { color: var(--fg); border-color: var(--muted); }
 
 /* Date the draft was started, first in the row of tags. */
+
+/* Space after paragraphs (sidebar: Spacing). Only paragraphs in the body, not lines in lists or quotes. */
+body[data-space="spaced"] #editor .milkdown .ProseMirror > p { margin-bottom: .7em; }
+body[data-space="spaced"] #editor .milkdown .ProseMirror > p:has(+ :is(ul, ol)) { margin-bottom: .3em; }
