@@ -192,6 +192,8 @@ body.drawer-open #drawer { transform: none; }
 .item.open { min-height: 56px; display: flex; align-items: center; }
 .item.open .item-body { padding-block: 17px; }
 #list:has(.item.open) > :not(.open) { opacity: .35; transition: opacity .2s; }
+/* ...and the draft you're editing drops its highlight, so the swiped one is the only one picked out. */
+#list:has(.item.open) .item.active:not(.open) .item-body { background: var(--panel); }
 #list > * { transition: opacity .2s; }
 /* No text selection or iOS preview menu on drafts in the list. */
 body.touch .item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
@@ -207,7 +209,7 @@ body.touch .item { -webkit-touch-callout: none; -webkit-user-select: none; user-
   transition: background .15s, color .15s;
 }
 @media (hover: hover) { .item-act:hover { color: var(--fg); } }
-.item-act.on { color: var(--fg); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.item-act.on { color: var(--fg); background: color-mix(in srgb, var(--fg) 16%, transparent); }
 .item-act.danger { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
 .item-title { display: flex; align-items: center; gap: 6px; }
 .item-title span { overflow: hidden; text-overflow: ellipsis; }
