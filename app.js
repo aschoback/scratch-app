@@ -86,7 +86,7 @@ async function openDraft(rec, { save = true } = {}) {
   });
   crepe.on(l => l.markdownUpdated((_ctx, md) => onEdit(md)));
   await crepe.create();
-  editorView()?.setProps({ handleTextInput: checklistShortcut });
+  editorView()?.setProps({ handleTextInput: checklistShortcut, handleKeyDown: emptyListEnter });
   if (touch) editorView()?.dom.addEventListener('beforeinput', listEnter);
   updateWords(rec.body);
   renderTags();
@@ -120,10 +120,85 @@ function addStyleItems(builder) {
   items.splice(1, 0,
     style('bold', 'Bold', letterIcon('B', 'font-weight="700"'), 'ToggleStrong'),
     style('italic', 'Italic', letterIcon('I', 'font-style="italic"'), 'ToggleEmphasis'));
+  // In a list, "Text" and the headings/quote take the line out of the list first.
+  for (const item of items) {
+    if (['bold', 'italic'].includes(item.key)) continue;
+    const orig = item.onRun;
+    item.onRun = ctx => { leaveList(ctx.get('editorView')); orig(ctx); };
+  }
+  // In a list, a list style converts the whole list; picking the style it already has leaves it.
+  const kinds = { 'bullet-list': 'bullet', 'ordered-list': 'ordered', 'task-list': 'task' };
+  for (const item of builder.getGroup('list').group.items) {
+    const kind = kinds[item.key];
+    if (!kind) continue;
+    const orig = item.onRun;
+    item.onRun = ctx => {
+      const view = ctx.get('editorView');
+      if (!listAt(view.state)) return orig(ctx);
+      ctx.get('commands').call('ClearTextInCurrentBlock');
+      const list = listAt(view.state);
+      if (list.kind === kind) leaveList(view);
+      else setListKind(view, list, kind);
+    };
+  }
   builder.getGroup('advanced').group.items.splice(1, 0, {
     key: 'carousel', label: 'Carousel', icon: carouselIcon,
     onRun: ctx => { ctx.get('commands').call('ClearTextInCurrentBlock'); pickCarousel(); },
   });
+}
+
+// ---------- Lists ----------
+// The list the cursor is in: its node, position, and kind (bullet, ordered or task).
+function listAt(state) {
+  const { $from } = state.selection;
+  for (let d = $from.depth; d > 0; d--) {
+    const node = $from.node(d);
+    if (node.type.name === 'bullet_list' || node.type.name === 'ordered_list') {
+      const item = $from.node(d + 1);
+      const kind = node.type.name === 'ordered_list' ? 'ordered' : item?.attrs.checked != null ? 'task' : 'bullet';
+      return { node, pos: $from.before(d), depth: d, kind };
+    }
+  }
+  return null;
+}
+// Takes the current line out of every list it is in.
+function leaveList(view) {
+  for (let i = 0; i < 12 && listAt(view.state); i++) {
+    const before = view.state.doc;
+    crepe.editor.action(ctx => ctx.get('commands').call('LiftListItem'));
+    if (view.state.doc === before) break;
+  }
+}
+// Turns the whole list into a bullet, numbered or checklist.
+function setListKind(view, list, kind) {
+  const { schema } = view.state;
+  const tr = view.state.tr;
+  const type = kind === 'ordered' ? schema.nodes.ordered_list : schema.nodes.bullet_list;
+  const attrs = kind === 'ordered' ? { order: 1, spread: list.node.attrs.spread } : { spread: list.node.attrs.spread };
+  tr.setNodeMarkup(list.pos, type, attrs);
+  let n = 0;
+  list.node.forEach((child, offset) => {
+    if (child.type.name !== 'list_item') return;
+    n++;
+    tr.setNodeMarkup(list.pos + 1 + offset, null, {
+      ...child.attrs,
+      listType: kind === 'ordered' ? 'ordered' : 'bullet',
+      label: kind === 'ordered' ? `${n}.` : '•',
+      checked: kind === 'task' ? (child.attrs.checked ?? false) : null,
+    });
+  });
+  view.dispatch(tr);
+}
+// Enter on an empty list line steps out: one level when nested, out of the list at the top.
+function emptyListEnter(view, e) {
+  if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return false;
+  const { selection } = view.state;
+  const { $from } = selection;
+  if (!selection.empty || $from.parent.content.size || !listAt(view.state)) return false;
+  if ($from.node($from.depth - 1).type.name !== 'list_item') return false;
+  const before = view.state.doc;
+  crepe.editor.action(ctx => ctx.get('commands').call('LiftListItem'));
+  return view.state.doc !== before;
 }
 
 // ---------- Image carousels ----------
@@ -306,6 +381,7 @@ function onEdit(md) {
   current.body = md;
   current.dirty = true;
   current.updated = Date.now();
+  markActive();
   updateWords(md);
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flushSave, 300);
@@ -419,12 +495,12 @@ async function renderList() {
     body.className = 'item-body';
     const t = document.createElement('div');
     t.className = 'item-title';
-    t.textContent = titleOf(current && d.id === current.id ? current.body : d.body);
+    t.append(Object.assign(document.createElement('span'), { textContent: titleOf(current && d.id === current.id ? current.body : d.body) }));
     const meta = document.createElement('div');
     meta.className = 'item-meta';
     meta.textContent = relTime(d.updated) + (d.dirty && gh ? ' · not synced' : '');
     const pinned = isPinned(fmOf(d));
-    if (pinned) { li.classList.add('pinned'); meta.insertAdjacentHTML('afterbegin', icon('pin', 'item-pin')); }
+    if (pinned) { li.classList.add('pinned'); t.insertAdjacentHTML('afterbegin', icon('pin', 'item-pin')); }
     body.append(t, meta);
     const dTags = tagsOf(fmOf(d));
     if (dTags.length) {
@@ -456,14 +532,46 @@ async function renderList() {
     if (touch) swipeable(li);
     ui.list.append(li);
   }
+  renderStreak();
 }
 
+// "Now", "12M", "18H"; anything older than a day as "Dec 18, 2026".
 function relTime(ts) {
   const s = (Date.now() - ts) / 1000;
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  if (s < 60) return 'Now';
+  if (s < 3600) return `${Math.floor(s / 60)}M`;
+  if (s < 86400) return `${Math.floor(s / 3600)}H`;
+  return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+// ---------- Streak ----------
+// Days you wrote, kept on this device, plus the days drafts were last changed (so other devices count too).
+const DAYS_KEY = 'scratch-app:days';
+const dayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+function markActive(ts = Date.now()) {
+  const days = new Set(JSON.parse(localStorage.getItem(DAYS_KEY) || '[]'));
+  const k = dayKey(ts);
+  if (days.has(k)) return;
+  days.add(k);
+  localStorage.setItem(DAYS_KEY, JSON.stringify([...days].slice(-400)));
+}
+async function renderStreak() {
+  const days = new Set(JSON.parse(localStorage.getItem(DAYS_KEY) || '[]'));
+  for (const d of await drafts.all()) {
+    if (d.deleted || !d.body.trim()) continue;
+    days.add(dayKey(d.updated));
+    const m = d.path?.match(/(\d{4})-(\d\d)-(\d\d)-/); // the day it was started
+    if (m) days.add(`${+m[1]}-${+m[2]}-${+m[3]}`);
+  }
+  const day = new Date(); day.setHours(12, 0, 0, 0);
+  if (!days.has(dayKey(day))) day.setDate(day.getDate() - 1); // today isn't over yet
+  let n = 0;
+  while (days.has(dayKey(day))) { n++; day.setDate(day.getDate() - 1); }
+  const el = $('#streak');
+  el.innerHTML = icon('flame') + `<span>${n}</span>`;
+  el.classList.toggle('lit', days.has(dayKey(Date.now())));
+  el.title = n === 1 ? '1 day in a row' : `${n} days in a row`;
+  el.setAttribute('aria-label', el.title);
 }
 
 async function createDraft() {
@@ -534,6 +642,9 @@ async function togglePin(id) {
 const ICONS = {
   pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
   filter: '<path d="M3 5h18l-7 8.5V19l-4 2v-7.5L3 5z"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
   trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
 };
 const icon = (name, cls = '') =>
@@ -759,10 +870,11 @@ document.addEventListener('pointerdown', e => {
 });
 $('#filter-btn').onclick = () => togglePopover($('#filter-btn'), ui.tagFilter);
 $('#more-btn').onclick = () => {
-  const pinBtn = $('#note-menu [data-act=pin]');
-  pinBtn.textContent = isPinned(current?.frontmatter) ? 'Unpin' : 'Pin';
+  $('#note-menu [data-act=pin] span').textContent = isPinned(current?.frontmatter) ? 'Unpin' : 'Pin';
   togglePopover($('#more-btn'), $('#note-menu'));
 };
+for (const b of document.querySelectorAll('#note-menu [data-act]'))
+  b.insertAdjacentHTML('afterbegin', icon({ pin: 'pin', copy: 'copy', download: 'download', delete: 'trash' }[b.dataset.act]));
 $('#note-menu').addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if (!b || !current) return;

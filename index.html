@@ -48,11 +48,11 @@
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg>
   </button>
   <div id="note-menu" class="popover" role="menu" hidden>
-    <button role="menuitem" data-act="pin">Pin</button>
-    <button role="menuitem" data-act="copy">Copy as Markdown</button>
-    <button role="menuitem" data-act="download">Download .md</button>
+    <button role="menuitem" data-act="pin"><span>Pin</span></button>
+    <button role="menuitem" data-act="copy"><span>Copy as Markdown</span></button>
+    <button role="menuitem" data-act="download"><span>Download .md</span></button>
     <hr>
-    <button role="menuitem" data-act="delete" class="danger">Delete</button>
+    <button role="menuitem" data-act="delete" class="danger"><span>Delete</span></button>
   </div>
 
   <div id="status" class="chrome" data-state="local" role="status" aria-live="polite">
@@ -77,6 +77,7 @@
         <button class="text-btn font-btn" data-font="antislop" aria-pressed="false" title="Slop Sans: underlines stock AI phrases as you write">Antislop</button>
       </div>
       <div class="row muted">
+        <span id="streak" role="img"></span>
         <button id="sync-btn" class="text-btn" title="Sync now (⌘S)"><span id="sync-label">Not connected</span> ↻</button>
         <button id="settings-btn" class="text-btn">Settings</button>
       </div>

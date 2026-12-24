@@ -134,7 +134,7 @@ body.drawer-open #menu-btn { left: calc(var(--drawer) + 14px); }
 @media (max-width: 900px) { body.drawer-open :is(#menu-btn, #more-btn, #status) { opacity: 0; pointer-events: none; } }
 
 #status {
-  top: calc(env(safe-area-inset-top) + 22px); right: 62px;
+  top: calc(env(safe-area-inset-top) + 14px); right: 60px; height: 38px; /* centred on the ⋯ button */
   display: flex; align-items: center; gap: 7px;
   font-size: 12.5px; color: var(--muted); max-width: 60vw;
 }
@@ -185,9 +185,15 @@ body.touch .item { touch-action: pan-y; }
   transition: background .15s, color .15s;
 }
 .item-act:hover { color: var(--fg); }
-.item-act.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.item-act.on { color: var(--fg); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .item-act.danger { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
-.item-pin { width: 11px; height: 11px; margin-right: 5px; vertical-align: -1px; color: var(--accent); }
+.item-title { display: flex; align-items: center; gap: 6px; }
+.item-title span { overflow: hidden; text-overflow: ellipsis; }
+.item-pin { width: 12px; height: 12px; flex: none; color: var(--fg); }
+#streak { display: inline-flex; align-items: center; gap: 5px; padding: 6px 8px; font-size: 13px; font-variant-numeric: tabular-nums; margin-right: auto; }
+#streak svg { width: 14px; height: 14px; }
+#streak.lit { color: var(--fg); }
+#streak.lit svg { color: #e0894a; }
 /* With a mouse: the buttons appear on hover. */
 @media (hover: hover) {
   .item:hover .item-actions { visibility: visible; }
@@ -436,3 +442,9 @@ body.touch #editor .milkdown .milkdown-slash-menu .tab-group ul li { padding: 8p
 #tag-filter button[aria-checked="true"] { background: color-mix(in srgb, var(--fg) 7%, transparent); }
 #tag-filter .count { color: var(--muted); font-size: 10.5px; }
 #tag-filter .chip { text-transform: none; }
+
+/* Centre bullets and checkboxes on the first line's lowercase letters, per font. */
+#editor .milkdown .milkdown-list-item-block li .label-wrapper { transform: translateY(var(--label-nudge, 0)); }
+body[data-font="mono"] { --label-nudge: .2em; }
+body[data-font="serif"] { --label-nudge: .36em; }
+body[data-font="antislop"] { --label-nudge: .22em; }
