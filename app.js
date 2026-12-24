@@ -1089,6 +1089,7 @@ function setStatus(text) {
     ok: `Synced with ${gh ? gh.owner + '/' + gh.repo : 'GitHub'}`, pending: 'Saved on this device. Syncs to GitHub when you pause or leave the app.',
     error: lastError === 'Sync failed' ? lastErrorDetail : '' }[state] || '';
   ui.syncLabel.textContent = gh ? `${gh.owner}/${gh.repo}` : 'Not connected';
+  $('#sync-btn').hidden = !gh;
 }
 
 // ---------- Chrome (fades away while you write) ----------
@@ -1178,7 +1179,7 @@ ui.newBtn.onclick = createDraft;
 ui.newBtn.innerHTML = icon('plus');
 $('#settings-btn').innerHTML = icon('settings');
 $('#settings-btn').onclick = openSettings;
-$('#sync-btn').onclick = () => gh ? runSync() : openSettings();
+$('#sync-btn').onclick = () => { if (gh) runSync(); };
 
 // ---------- Popovers: the note's "⋯" menu and the tag filter ----------
 function closePopovers(except) {

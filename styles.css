@@ -504,3 +504,9 @@ body[data-font="antislop"] { --label-nudge: .22em; }
 /* Space after paragraphs (sidebar: Spacing). Only paragraphs in the body, not lines in lists or quotes. */
 body[data-space="spaced"] #editor .milkdown .ProseMirror > p { margin-bottom: .7em; }
 body[data-space="spaced"] #editor .milkdown .ProseMirror > p:has(+ :is(ul, ol)) { margin-bottom: .3em; }
+
+/* Settings dialog: spacing and the sync row */
+dialog hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
+dialog .choice { margin-left: -8px; }
+dialog .sync-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+dialog #sync-label { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

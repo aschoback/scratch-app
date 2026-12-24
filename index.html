@@ -75,14 +75,8 @@
         <button class="text-btn font-btn" data-font="serif" aria-pressed="false">Garamond</button>
         <button class="text-btn font-btn" data-font="antislop" aria-pressed="false" title="Slop Sans: underlines stock AI phrases as you write">Antislop</button>
       </div>
-      <div class="row choice" role="group" aria-label="Space between paragraphs">
-        <span class="label">Spacing</span>
-        <button class="text-btn space-btn" data-space="tight" aria-pressed="false" title="No gap between paragraphs">Tight</button>
-        <button class="text-btn space-btn" data-space="spaced" aria-pressed="true" title="A gap after each paragraph">Spaced</button>
-      </div>
       <div class="row muted">
         <span id="streak" role="img"></span>
-        <button id="sync-btn" class="text-btn" title="Sync now (⌘S)"><span id="sync-label">Not connected</span> ↻</button>
         <button id="settings-btn" class="icon-action" title="Settings" aria-label="Settings"></button>
       </div>
     </footer>
@@ -96,7 +90,18 @@
 
   <dialog id="settings">
     <form id="settings-form" method="dialog">
+      <h2>Writing</h2>
+      <div class="row choice" role="group" aria-label="Space between paragraphs">
+        <span class="label">Spacing</span>
+        <button type="button" class="text-btn space-btn" data-space="tight" aria-pressed="false" title="No gap between paragraphs">Tight</button>
+        <button type="button" class="text-btn space-btn" data-space="spaced" aria-pressed="true" title="A gap after each paragraph">Spaced</button>
+      </div>
+      <hr>
       <h2>Sync with GitHub</h2>
+      <div class="row sync-row">
+        <span id="sync-label">Not connected</span>
+        <button type="button" id="sync-btn" class="text-btn" title="Sync now (⌘S)">Sync now ↻</button>
+      </div>
       <p class="hint">Drafts save to <code>drafts/</code> and images to <code>images/</code> in a private repo. Claude Code can then read and edit the same files.</p>
       <label>Owner <input name="owner" placeholder="your-github-username" required autocomplete="off" autocapitalize="off"></label>
       <label>Repo <input name="repo" placeholder="drafts" required autocomplete="off" autocapitalize="off"></label>
