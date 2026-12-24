@@ -611,3 +611,16 @@ body.drawer-open #list.arriving > * { animation: row-in .5s var(--ease-out) back
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
 }
+
+/* Shown only if the app fails to start (see index.html). */
+#boot-fail {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 100;
+  width: min(340px, calc(100vw - 40px)); padding: 22px; border-radius: 14px;
+  background: var(--panel); border: 1px solid var(--line); box-shadow: 0 14px 40px -14px rgba(0,0,0,.3);
+  font: 13px var(--ui); color: var(--fg); display: grid; gap: 10px;
+}
+#boot-fail p { margin: 0; }
+#boot-fail .hint { color: var(--muted); font-size: 12px; }
+#boot-fail pre { margin: 0; max-height: 120px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 10.5px; color: var(--muted); }
+#boot-fail pre:empty { display: none; }
+#boot-fail button { justify-self: start; text-transform: uppercase; letter-spacing: .06em; font-size: 12px; }

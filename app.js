@@ -1,4 +1,6 @@
-import { Crepe } from 'https://esm.sh/@milkdown/crepe@7.26.1';
+// The editor (Milkdown Crepe 7.26.1), bundled into one file and served with the app, so an offline copy
+// can never end up with mismatched pieces of it.
+import { Crepe } from './vendor/crepe.js';
 import { GitHub, syncErrorMessage } from './github.js';
 import {
   drafts, blobs, sync, newDraft, titleOf, joinFrontmatter, rid,
@@ -1511,7 +1513,14 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   const all = await sortedDrafts();
   const last = localStorage.getItem('scratch-app:last');
   const start = all.find(d => d.id === last) || all[0] || await freshDraft();
-  await openDraft(start);
+  try {
+    await openDraft(start);
+  } catch (err) {
+    // A draft the editor can't open shouldn't leave a blank screen: say so, and offer the repair.
+    window.__scratchFail?.(err);
+    throw err;
+  }
+  window.__scratchStarted?.();
   setStatus();
   if (gh) runSync();
 })();

@@ -36,6 +36,38 @@
     })();
   </script>
   <link rel="stylesheet" href="styles.css">
+  <script>
+    // If Scratch hasn't started after a while (say a broken offline copy), show what went wrong and a
+    // Repair button. Repair clears the app's cached files only; drafts and settings stay on the device.
+    (function () {
+      var errors = [], timer, box;
+      addEventListener('error', function (e) {
+        var t = e.target;
+        if (t && t.tagName === 'SCRIPT') errors.push('Could not load ' + t.src);
+        else if (e.message) errors.push(e.message);
+      }, true);
+      addEventListener('unhandledrejection', function (e) { errors.push(String((e.reason && e.reason.message) || e.reason)); });
+      function show(err) {
+        if (err) errors.push(String(err.message || err));
+        if (box) { box.querySelector('pre').textContent = errors.slice(-4).join('\n'); return; }
+        box = document.createElement('div');
+        box.id = 'boot-fail';
+        box.innerHTML = '<p>Scratch didn’t start.</p><p class="hint">Your drafts are safe on this device.</p>' +
+          '<button type="button" class="primary">Repair and reload</button><pre></pre>';
+        box.querySelector('pre').textContent = errors.slice(-4).join('\n');
+        box.querySelector('button').onclick = function () {
+          var jobs = [];
+          if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+          if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+          Promise.all(jobs).catch(function () {}).then(function () { location.reload(); });
+        };
+        (document.body || document.documentElement).appendChild(box);
+      }
+      window.__scratchFail = show;
+      window.__scratchStarted = function () { clearTimeout(timer); if (box) box.remove(); box = null; };
+      timer = setTimeout(show, 10000);
+    })();
+  </script>
   <script type="module" src="app.js"></script>
 </head>
 <body>
