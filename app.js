@@ -688,15 +688,14 @@ function toggleBox(block, { tapped = false } = {}) {
     return;
   }
 }
-// The box pops and a line sweeps through the text (only when you tick it, not when a draft loads).
+// The box pops (only when you tick it, not when a draft loads); the strike fades in through CSS.
 function celebrateTick(pos) {
   requestAnimationFrame(() => {
     const block = editorView()?.nodeDOM(pos)?.closest?.('.milkdown-list-item-block') || editorView()?.nodeDOM(pos);
     const label = block?.querySelector?.(':scope > .list-item > .label-wrapper .label');
     if (!label) return;
     label.classList.remove('tick'); void label.offsetWidth; label.classList.add('tick');
-    block.classList.add('striking');
-    setTimeout(() => { label.classList.remove('tick'); block.classList.remove('striking'); }, 520);
+    setTimeout(() => label.classList.remove('tick'), 450);
   });
 }
 document.addEventListener('pointerdown', e => {
@@ -949,15 +948,15 @@ async function renderList() {
     const b = document.createElement('button');
     b.type = 'button'; b.setAttribute('role', 'menuitemradio');
     b.setAttribute('aria-checked', String(tagFilter === value));
-    b.append(value ? chip(label) : label);
-    if (count != null) { const c = document.createElement('span'); c.className = 'count'; c.textContent = count; b.append(c); }
+    // Every tag as its own chip; the one you're filtering by wears a ring and a check.
+    const c = value ? chip(label) : Object.assign(document.createElement('span'), { className: 'chip plain', textContent: 'All' });
+    if (tagFilter === value) c.insertAdjacentHTML('afterbegin', '<svg class="chip-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>');
+    b.append(c);
     b.onclick = () => { closePopovers(); setTagFilter(value); };
     return b;
   };
-  const counts = new Map();
-  for (const d of all) for (const t of tagsOf(fmOf(d))) counts.set(t, (counts.get(t) || 0) + 1);
-  ui.tagFilter.append(option('All drafts', '', all.length));
-  for (const t of tags) ui.tagFilter.append(option(t, t, counts.get(t) || 0));
+  ui.tagFilter.append(option('All drafts', ''));
+  for (const t of tags) ui.tagFilter.append(option(t, t));
   if (tagFilter) all = all.filter(d => tagsOf(fmOf(d)).includes(tagFilter));
   all.sort((a, b) => isPinned(fmOf(b)) - isPinned(fmOf(a))); // pinned first, otherwise newest first (stable)
   // Where each row was, so rows that move (pinning, a draft jumping to the top) glide to their new place.
@@ -1003,6 +1002,8 @@ async function renderList() {
       return b;
     };
     actions.append(
+      act('copy', 'Copy Markdown', () => copyMarkdown(d.id)),
+      act('download', 'Download', () => download(d.id)),
       act('pin', pinned ? 'Unpin' : 'Pin', () => togglePin(d.id), pinned ? 'on' : ''),
       act('trash', 'Delete', () => removeDraft(d.id), 'danger'));
     actions.querySelectorAll('.item-act').forEach(tickOn);
@@ -1083,16 +1084,19 @@ async function createDraft() {
 }
 
 // ---------- Swipe a draft left to delete it (touch screens) ----------
-const ACTION = 100; // room for the pin and trash buttons
+const ACTION = 176; // room for the copy, download, pin and trash buttons
 function closeSwipe(li) {
-  li.classList.remove('open');
+  li.classList.remove('open', 'dragging');
   li.querySelector('.item-body').style.width = '';
+  li.style.setProperty('--p', 0);
   setTimeout(() => { if (!li.classList.contains('open')) li.classList.remove('swiping'); }, 220);
 }
 function openRow(li) {
   ui.list.querySelectorAll('.item.open').forEach(o => { if (o !== li) closeSwipe(o); });
+  li.classList.remove('dragging');
   li.classList.add('swiping', 'open');
   li.querySelector('.item-body').style.width = `calc(100% - ${ACTION}px)`;
+  li.style.setProperty('--p', 1);
 }
 // Focused view (a swiped draft): any tap just leaves it, and doesn't also open a draft or do anything
 // else, except a tap on that draft's own pin or delete button.
@@ -1122,12 +1126,15 @@ function swipeable(li) {
       horizontal = Math.abs(mx) > Math.abs(my) * 1.2;
       if (!horizontal) { tracking = false; return; }
       ui.list.querySelectorAll('.item.open').forEach(o => { if (o !== li) closeSwipe(o); });
-      li.classList.add('swiping'); // the row follows your finger; the focused view settles in on release
+      li.classList.add('swiping', 'dragging'); // the row follows your finger; the focused view settles in on release
       body.style.transition = 'none';
     }
     dx = mx;
     const shown = Math.min(Math.max((wasOpen ? ACTION : 0) - mx, 0), ACTION + 24); // a little give, no further
     body.style.width = `calc(100% - ${shown}px)`;
+    // The title drops to the middle and the chips fade as the row opens, keeping pace with your finger
+    // (done by the time it's a third of the way open).
+    li.style.setProperty('--p', Math.min(shown / (ACTION / 3), 1).toFixed(3));
   }, { passive: true });
   const end = () => {
     if (!tracking) return;
@@ -1208,31 +1215,41 @@ function showToast(text, action, onAction) {
   el.innerHTML = '';
   const label = document.createElement('span');
   label.textContent = text;
-  const btn = document.createElement('button');
-  btn.type = 'button'; btn.textContent = action;
-  btn.onclick = () => { clearTimeout(toastTimer); clearTimeout(undoTimer); el.classList.remove('show'); onAction(); };
-  el.append(label, btn);
+  el.append(label);
+  if (action) {
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.textContent = action;
+    btn.onclick = () => { clearTimeout(toastTimer); clearTimeout(undoTimer); el.classList.remove('show'); onAction(); };
+    el.append(btn);
+  }
+  el.classList.toggle('plain', !action);
   requestAnimationFrame(() => el.classList.add('show'));
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 5000);
+  toastTimer = setTimeout(() => el.classList.remove('show'), action ? 5000 : 1800);
 }
 
 async function freshDraft() { const r = newDraft(); await drafts.put(r); return r; }
 
-function download() {
-  if (!current) return;
-  const name = current.path ? current.path.split('/').pop() : `${titleOf(current.body).toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`;
+// The draft you're in, or another one from the list (by id).
+async function draftFor(id) {
+  if (!id || (current && current.id === id)) { if (current) await flushSave(); return current; }
+  return drafts.get(id);
+}
+async function download(id) {
+  const rec = await draftFor(typeof id === 'string' ? id : null);
+  if (!rec) return;
+  const name = rec.path ? rec.path.split('/').pop() : `${titleOf(rec.body).toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`;
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([joinFrontmatter(current)], { type: 'text/markdown' }));
+  a.href = URL.createObjectURL(new Blob([joinFrontmatter(rec)], { type: 'text/markdown' }));
   a.download = name;
   a.click();
 }
 
-async function copyMarkdown() {
-  if (!current) return;
-  await navigator.clipboard.writeText(joinFrontmatter(current));
-  setStatus('Copied');
-  setTimeout(setStatus, 1200);
+async function copyMarkdown(id) {
+  const rec = await draftFor(typeof id === 'string' ? id : null);
+  if (!rec) return;
+  await navigator.clipboard.writeText(joinFrontmatter(rec));
+  showToast(`Copied “${titleOf(rec.body)}”`);
 }
 
 // ---------- Sync ----------
