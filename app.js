@@ -8,14 +8,14 @@ import {
 const $ = s => document.querySelector(s);
 const ui = {
   editor: $('#editor'), doc: $('#doc'), tagbar: $('#tagbar'), tagFilter: $('#tag-filter'),
-  formatbar: $('#formatbar'), imageInput: $('#image-input'), drawer: $('#drawer'), list: $('#list'), scrim: $('#scrim'),
+  drawer: $('#drawer'), list: $('#list'), scrim: $('#scrim'),
   menuBtn: $('#menu-btn'), newBtn: $('#new-btn'), status: $('#status'), words: $('#words'),
   settings: $('#settings'), form: $('#settings-form'), formMsg: $('#settings-msg'),
   syncLabel: $('#sync-label'), chrome: document.body,
 };
 
-// Phones and tablets get a formatting bar above the keyboard instead of the floating
-// selection toolbar, which fights the system's own text menu there.
+// On phones and tablets, formatting is done from the "/" menu: the floating selection toolbar
+// fights the system's own text menu there.
 const touch = matchMedia('(hover: none) and (pointer: coarse)').matches;
 document.body.classList.toggle('touch', touch);
 
@@ -77,7 +77,7 @@ async function openDraft(rec, { save = true } = {}) {
       [Crepe.Feature.Toolbar]: !touch,
     },
     featureConfigs: {
-      [Crepe.Feature.Placeholder]: { text: 'Start writing…', mode: 'doc' },
+      [Crepe.Feature.Placeholder]: { text: touch ? 'Start writing… type / for headings, lists, images' : 'Start writing…', mode: 'doc' },
       // The drawn cursor hides the native caret and selection handles on phones.
       [Crepe.Feature.Cursor]: { virtual: !touch },
       [Crepe.Feature.ImageBlock]: { onUpload: uploadImage, proxyDomURL: displayImage },
@@ -86,12 +86,9 @@ async function openDraft(rec, { save = true } = {}) {
   crepe.on(l => l.markdownUpdated((_ctx, md) => onEdit(md)));
   await crepe.create();
   editorView()?.setProps({ handleTextInput: checklistShortcut });
-  lastMargin = -1;
-  if (touch) setEditorMargin();
   updateWords(rec.body);
   renderTags();
   renderList();
-  refreshBar();
 }
 
 // ---------- Editor commands (used by the formatting bar and shortcuts) ----------
@@ -99,7 +96,6 @@ const editorView = () => { try { return crepe?.editor.ctx.get('editorView'); } c
 function run(name, payload) {
   if (!crepe) return;
   crepe.editor.action(ctx => ctx.get('commands').call(name, payload));
-  refreshBar();
 }
 
 // Google Docs style: "[] " (or "[x] ") at the start of a line starts a checklist.
@@ -122,7 +118,6 @@ function checklistShortcut(view, from, to, text) {
     run('ToggleTaskList');
     if (checked) setChecked(true);
   }
-  refreshBar();
   return true;
 }
 
@@ -137,130 +132,6 @@ function setChecked(checked) {
     }
   }
 }
-
-function blockState() {
-  const view = editorView();
-  if (!view) return {};
-  const { state } = view;
-  const { $from, from, to, empty } = state.selection;
-  const has = name => {
-    const type = state.schema.marks[name];
-    if (!type) return false;
-    return empty ? !!type.isInSet(state.storedMarks || $from.marks()) : state.doc.rangeHasMark(from, to, type);
-  };
-  let item = null, list = null, quote = false;
-  for (let d = $from.depth; d > 0; d--) {
-    const n = $from.node(d).type.name;
-    if (n === 'list_item' && !item) item = $from.node(d);
-    if ((n === 'bullet_list' || n === 'ordered_list') && !list) list = n;
-    if (n === 'blockquote') quote = true;
-  }
-  const task = item?.attrs.checked != null;
-  const h = $from.parent.type.name === 'heading' ? $from.parent.attrs.level : 0;
-  return {
-    h1: h === 1, h2: h === 2, h3: h === 3, text: !h && $from.parent.type.name === 'paragraph' && !list && !quote,
-    bold: has('strong'), italic: has('emphasis'), strike: has('strike_through'), link: has('link'),
-    check: task, bullet: list === 'bullet_list' && !task, ordered: list === 'ordered_list', quote,
-  };
-}
-
-// Opens the editor's own link box (two commands share the name ToggleLink, so go through its API).
-function toggleLink() {
-  crepe?.editor.action(ctx => {
-    const { from, to } = ctx.get('editorView').state.selection;
-    const api = ctx.get('linkTooltipAPICtx');
-    if (blockState().link) api.removeLink(from, to); else api.addLink(from, to);
-  });
-  refreshBar();
-}
-
-function heading(level) {
-  if (blockState()[`h${level}`]) run('TurnIntoText');
-  else run('WrapInHeading', level);
-}
-
-const BAR = {
-  h1: () => heading(1), h2: () => heading(2), h3: () => heading(3), text: () => run('TurnIntoText'),
-  bold: () => run('ToggleStrong'), italic: () => run('ToggleEmphasis'), strike: () => run('ToggleStrikeThrough'),
-  check: () => run('ToggleTaskList'), bullet: () => run('ToggleBulletList'), ordered: () => run('ToggleOrderedList'),
-  quote: () => run('ToggleBlockquote'),
-  link: toggleLink, hr: () => run('InsertHr'),
-  image: () => ui.imageInput.click(),
-  done: () => { editorView()?.dom.blur(); showBar(false); },
-};
-
-let barFrame = 0;
-function refreshBar() {
-  if (!touch) return;
-  cancelAnimationFrame(barFrame);
-  barFrame = requestAnimationFrame(() => {
-    const s = blockState();
-    ui.formatbar.querySelectorAll('button[data-cmd]').forEach(b => b.classList.toggle('active', !!s[b.dataset.cmd]));
-  });
-}
-
-function showBar(on) {
-  if (!touch || ui.formatbar.hidden === !on) return;
-  ui.formatbar.hidden = !on;
-  document.body.classList.toggle('bar-open', on);
-  if (on) { placeBar(); refreshBar(); }
-}
-
-// Keep the bar on top of the on-screen keyboard (iOS lays the keyboard over the page).
-// That is all it does: scrolling to the caret is left to the browser.
-let placeFrame = 0;
-function placeBar() {
-  cancelAnimationFrame(placeFrame);
-  placeFrame = requestAnimationFrame(() => {
-    const vv = window.visualViewport;
-    if (!vv || ui.formatbar.hidden) return;
-    const covered = Math.max(0, Math.round(innerHeight - (vv.height + vv.offsetTop)));
-    ui.formatbar.style.transform = covered ? `translateY(${-covered}px)` : '';
-    ui.formatbar.classList.toggle('over-keyboard', covered > 0);
-  });
-}
-
-// So the line you're typing stays above the keyboard and the bar. Set when the keyboard opens or
-// closes only, never while you type.
-let lastMargin = -1;
-function setEditorMargin() {
-  const view = editorView(), vv = window.visualViewport;
-  if (!view || !vv) return;
-  const bottom = Math.round(Math.max(0, innerHeight - vv.height) / 50) * 50 + 70;
-  if (bottom === lastMargin) return;
-  lastMargin = bottom;
-  view.setProps({ scrollMargin: { top: 70, bottom, left: 0, right: 0 }, scrollThreshold: { top: 70, bottom, left: 0, right: 0 } });
-}
-
-if (touch) {
-  // Buttons must not take focus away from the text, or the keyboard closes.
-  ui.formatbar.addEventListener('pointerdown', e => { if (e.target.closest('button')) e.preventDefault(); });
-  ui.formatbar.addEventListener('mousedown', e => e.preventDefault());
-  ui.formatbar.addEventListener('click', e => {
-    const b = e.target.closest('button[data-cmd]');
-    if (b) BAR[b.dataset.cmd]?.();
-  });
-  ui.doc.addEventListener('focusin', () => showBar(true));
-  ui.doc.addEventListener('focusout', () => setTimeout(() => {
-    if (!ui.doc.contains(document.activeElement)) showBar(false);
-  }, 150));
-  document.addEventListener('selectionchange', refreshBar);
-  window.visualViewport?.addEventListener('resize', () => { placeBar(); setEditorMargin(); });
-  window.visualViewport?.addEventListener('scroll', placeBar);
-}
-
-ui.imageInput.addEventListener('change', async () => {
-  const file = ui.imageInput.files[0];
-  ui.imageInput.value = '';
-  if (!file || !crepe) return;
-  const src = await uploadImage(file);
-  crepe.editor.action(ctx => {
-    const view = ctx.get('editorView');
-    const node = view.state.schema.nodes['image-block'].create({ src });
-    ctx.get('commands').call('AddBlockType', { nodeType: node });
-    view.focus();
-  });
-});
 
 // ---------- Tags (chips, kept in the draft's front matter) ----------
 function hue(tag) {
