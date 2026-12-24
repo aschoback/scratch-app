@@ -485,3 +485,6 @@ body[data-font="antislop"] { --label-nudge: .22em; }
   font: 300 28px var(--ui);
 }
 #editor .milkdown .ProseMirror p:has(> .milkdown-image-inline ~ .milkdown-image-inline):hover::after { color: var(--fg); border-color: var(--muted); }
+
+/* Date the draft was started, first in the row of tags. */
+#tagbar .chip.date { box-shadow: none; background: color-mix(in srgb, var(--fg) 6%, transparent); cursor: default; }

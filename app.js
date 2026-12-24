@@ -431,9 +431,26 @@ function setCurrentTags(tags) {
   renderTags();
 }
 
+// When a draft was started: the date in its file name, or the moment it was made on this device.
+function createdOf(rec) {
+  if (!rec) return null;
+  const m = rec.path?.match(/(\d{4})-(\d\d)-(\d\d)-[^/]*$/);
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3]).getTime();
+  const t = rec.id?.match(/^local-(\d+)-/);
+  return t ? +t[1] : rec.updated || null;
+}
+
 function renderTags({ editing = false } = {}) {
   const tags = tagsOf(current?.frontmatter);
   ui.tagbar.innerHTML = '';
+  const created = createdOf(current);
+  if (created) {
+    const c = document.createElement('span');
+    c.className = 'chip plain date';
+    c.textContent = new Date(created).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    c.title = 'Created ' + new Date(created).toLocaleString('en-US', { dateStyle: 'full', timeStyle: 'short' });
+    ui.tagbar.append(c);
+  }
   for (const t of tags) ui.tagbar.append(chip(t, { onRemove: () => setCurrentTags(tags.filter(x => x !== t)) }));
   if (!editing) {
     const add = document.createElement('button');
