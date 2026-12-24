@@ -186,7 +186,8 @@ body.drawer-open #drawer { transform: none; }
 .item-body { position: relative; z-index: 1; padding: 10px 12px; background: var(--panel); border-radius: 8px; transition: width .2s ease, background .15s; overflow: hidden; }
 @media (hover: hover) { .item:hover .item-body { background: color-mix(in srgb, var(--fg) 5%, var(--panel)); } }
 .item.active .item-body { background: color-mix(in srgb, var(--fg) 8%, var(--panel)); }
-body.touch .item { touch-action: pan-y; }
+/* Press-and-hold on a draft shows its buttons, so no text selection or iOS preview menu there. */
+body.touch .item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .item-actions {
   position: absolute; inset: 0 0 0 auto; width: 100px;
   display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding-right: 6px;

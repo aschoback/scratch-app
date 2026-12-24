@@ -469,7 +469,7 @@ ui.doc.addEventListener('click', e => {
   const drawer = $('#drawer'), scrim = ui.scrim;
   let x0, y0, t0, mode = null, decided = false, width = 0, dx = 0;
   const isOpen = () => ui.chrome.classList.contains('drawer-open');
-  const blocked = el => el.closest?.('.item, .milkdown-image-inline, .milkdown-image-block, table, .milkdown-slash-menu, .milkdown-toolbar, input, dialog, .popover, #list-pill');
+  const blocked = el => el.closest?.('.milkdown-image-inline, .milkdown-image-block, table, .milkdown-slash-menu, .milkdown-toolbar, input, dialog, .popover, #list-pill');
   document.addEventListener('touchstart', e => {
     mode = null; decided = false;
     if (e.touches.length !== 1 || !matchMedia('(max-width: 900px)').matches) return;
@@ -828,7 +828,7 @@ async function renderList() {
       act('pin', pinned ? 'Unpin' : 'Pin', () => togglePin(d.id), pinned ? 'on' : ''),
       act('trash', 'Delete', () => removeDraft(d.id), 'danger'));
     li.prepend(actions);
-    if (touch) swipeable(li);
+    if (touch) longPressable(li);
     else {
       // With a mouse: a quiet "⋯" on hover (or right-click) slides the row open, as a swipe does on the phone.
       const more = document.createElement('button');
@@ -907,42 +907,31 @@ function openRow(li) {
 document.addEventListener('pointerdown', e => {
   if (!e.target.closest('.item.open')) ui.list.querySelectorAll('.item.open').forEach(closeSwipe);
 });
-function swipeable(li) {
-  const body = li.querySelector('.item-body');
-  let x0 = 0, y0 = 0, dx = 0, tracking = false, horizontal = null;
+// Phones: press and hold a draft to show its pin and delete buttons (hold again, or tap it, to hide them).
+const HOLD_MS = 450;
+function longPressable(li) {
+  let timer = null, x0 = 0, y0 = 0;
+  const cancel = () => { clearTimeout(timer); timer = null; };
   li.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1 || e.target.closest('.item-act')) return;
     const t = e.touches[0];
-    x0 = t.clientX; y0 = t.clientY; dx = 0; tracking = true; horizontal = null;
-    body.style.transition = 'none';
+    x0 = t.clientX; y0 = t.clientY;
+    cancel();
+    timer = setTimeout(() => {
+      timer = null;
+      li.dataset.swiped = '1'; // the tap that ends this hold shouldn't open the draft
+      setTimeout(() => delete li.dataset.swiped, 700);
+      haptic();
+      li.classList.contains('open') ? closeSwipe(li) : openRow(li);
+    }, HOLD_MS);
   }, { passive: true });
   li.addEventListener('touchmove', e => {
-    if (!tracking) return;
-    const t = e.touches[0], mx = t.clientX - x0, my = t.clientY - y0;
-    if (horizontal === null) {
-      if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
-      horizontal = Math.abs(mx) > Math.abs(my);
-      if (!horizontal) { tracking = false; body.style.transition = ''; return; }
-      ui.list.querySelectorAll('.item.open').forEach(o => { if (o !== li) closeSwipe(o); });
-      li.classList.add('swiping');
-    }
-    dx = Math.min(0, mx - (li.classList.contains('open') ? ACTION : 0));
-    dx = Math.max(dx, -ACTION - 24); // a little give past the buttons, no further
-    body.style.width = `calc(100% - ${-dx}px)`; // the row narrows from the right, so the title stays visible
+    const t = e.touches[0];
+    if (Math.abs(t.clientX - x0) > 10 || Math.abs(t.clientY - y0) > 10) cancel(); // scrolling, not holding
   }, { passive: true });
-  const end = () => {
-    if (!tracking) return;
-    tracking = false;
-    body.style.transition = '';
-    if (!horizontal) return;
-    li.dataset.swiped = '1'; // this touch was a swipe, not a tap
-    setTimeout(() => delete li.dataset.swiped, 400);
-    if (dx < -ACTION / 2) {
-      li.classList.add('open');
-      body.style.width = `calc(100% - ${ACTION}px)`;
-    } else closeSwipe(li);
-  };
-  li.addEventListener('touchend', end);
-  li.addEventListener('touchcancel', end);
+  li.addEventListener('touchend', cancel);
+  li.addEventListener('touchcancel', cancel);
+  li.addEventListener('contextmenu', e => e.preventDefault()); // Android's long-press menu
 }
 
 async function togglePin(id) {
