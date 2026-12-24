@@ -33,15 +33,19 @@ function loadGitHub() {
 // mono = Paper Mono, serif = EB Garamond
 const FONT_KEY = 'scratch-app:font';
 const FONTS = ['mono', 'serif'];
-function setFont(name) {
+function setFont(name, { animate = false } = {}) {
   if (!FONTS.includes(name)) name = 'mono';
+  if (animate && document.body.dataset.font !== name) {
+    document.body.classList.remove('font-switch'); void document.body.offsetWidth; document.body.classList.add('font-switch');
+    clearTimeout(setFont.t); setFont.t = setTimeout(() => document.body.classList.remove('font-switch'), 400);
+  }
   document.body.dataset.font = name;
   localStorage.setItem(FONT_KEY, name);
   document.querySelectorAll('.font-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.font === name)));
 }
 localStorage.removeItem('scratch-app:slop');
 setFont(localStorage.getItem(FONT_KEY));
-document.querySelectorAll('.font-btn').forEach(b => { b.onclick = () => setFont(b.dataset.font); });
+document.querySelectorAll('.font-btn').forEach(b => { b.onclick = () => setFont(b.dataset.font, { animate: true }); });
 // Space after paragraphs: "spaced" (a gap after each paragraph) or "tight" (none).
 function setSpacing(name) {
   if (name !== 'tight') name = 'spaced';
@@ -79,6 +83,8 @@ async function openDraft(rec, { save = true } = {}) {
   current = rec;
   localStorage.setItem('scratch-app:last', rec.id);
   ui.doc.innerHTML = '';
+  ui.doc.classList.remove('entering'); void ui.doc.offsetWidth; ui.doc.classList.add('entering');
+  clearTimeout(openDraft.t); openDraft.t = setTimeout(() => ui.doc.classList.remove('entering'), 500);
   crepe = new Crepe({
     root: ui.doc,
     defaultValue: rec.body || '',
@@ -362,6 +368,7 @@ function placePill() {
   if (!lists.length) { pill.hidden = true; return; }
   const allTask = lists.every(l => l.kind === 'task');
   pill.innerHTML = (allTask ? icon('list') : UNCHECKED_ICON) + `<span>${allTask ? 'Bullets' : 'Checklist'}</span>`;
+  tickOn(pill);
   const end = view.coordsAtPos(sel.to);
   pill.style.top = `${end.bottom + scrollY + 14}px`;
   pill.hidden = false;
@@ -532,7 +539,7 @@ ui.doc.addEventListener('click', e => {
     const fast = Math.abs(dx) / Math.max(Date.now() - t0, 1) > 0.5;
     const open = mode === 'open' ? (dx > width / 3 || (fast && dx > 30)) : !(dx < -width / 3 || (fast && dx < -30));
     drawer.style.transition = scrim.style.transition = drawer.style.transform = scrim.style.opacity = '';
-    toggleDrawer(open);
+    toggleDrawer(open, { arrive: false }); // you've watched it come out already
     mode = null;
   };
   document.addEventListener('touchend', end, { capture: true });
@@ -540,8 +547,36 @@ ui.doc.addEventListener('click', e => {
 })();
 
 // ---------- Haptics ----------
-// Android: the Vibration API. iPhone has no such API, but Safari (iOS 18+) gives a haptic tick when a
-// "switch" checkbox is toggled, including through its label, so a hidden one stands in.
+// Android: the Vibration API. iPhone has no such API, but Safari gives a haptic tick when a "switch"
+// checkbox is toggled. Since iOS 26.5 that only happens when a real finger tap lands on the switch (or its
+// label): toggling one from code is silent. So the things you tap that should tick get an invisible switch
+// label laid over them ("covers"), and the tap itself makes the tick.
+const canVibrate = typeof navigator.vibrate === 'function';
+const useCovers = touch && !canVibrate && 'switch' in HTMLInputElement.prototype;
+function makeCover() {
+  const label = document.createElement('label');
+  label.className = 'tick-cover';
+  label.setAttribute('aria-hidden', 'true');
+  const input = Object.assign(document.createElement('input'), { type: 'checkbox', tabIndex: -1 });
+  input.setAttribute('switch', '');
+  input.addEventListener('click', e => e.stopPropagation()); // the label's echo click stops here
+  label.append(input);
+  // Keep the keyboard and cursor where they are: the switch must never keep focus.
+  let had = null;
+  label.addEventListener('pointerdown', () => { had = document.activeElement; });
+  label.addEventListener('mousedown', e => e.preventDefault());
+  input.addEventListener('focus', () => {
+    if (had && had !== input && had !== document.body && had.isConnected) had.focus({ preventScroll: true });
+    else input.blur();
+  });
+  return label;
+}
+// A button that ticks when tapped. Its own click handler still runs (the label's click bubbles up to it).
+function tickOn(el) {
+  if (canVibrate && touch && !el.dataset.ticks) { el.dataset.ticks = '1'; el.addEventListener('click', () => navigator.vibrate(10)); }
+  if (useCovers && !el.querySelector(':scope > .tick-cover')) el.append(makeCover());
+}
+// For things that aren't taps (a swipe settling): only Android, or iPhones before iOS 26.5.
 const hapticSwitch = (() => {
   const label = document.createElement('label');
   label.setAttribute('aria-hidden', 'true');
@@ -552,15 +587,46 @@ const hapticSwitch = (() => {
   document.body.append(label);
   return label;
 })();
-function haptic() {
+function haptic({ tapped = false } = {}) {
   if (!touch) return;
-  if (typeof navigator.vibrate === 'function') navigator.vibrate(12);
-  else {
-    const had = document.activeElement;
-    hapticSwitch.click();
-    // Don't let the hidden switch take focus (that would close the keyboard).
-    if (document.activeElement !== had && had?.focus) had.focus({ preventScroll: true });
-  }
+  if (canVibrate) { navigator.vibrate(12); return; }
+  if (tapped && useCovers) return; // the tap on the cover already ticked
+  const had = document.activeElement;
+  hapticSwitch.click();
+  // Don't let the hidden switch take focus (that would close the keyboard).
+  if (document.activeElement !== had && had?.focus) had.focus({ preventScroll: true });
+}
+// Checkboxes in the draft get covers too, kept in a layer over the editor (the editor's own DOM is left
+// alone). A tap on one ticks the box without moving the cursor or opening the keyboard.
+const tickLayer = Object.assign(document.createElement('div'), { id: 'tick-layer' });
+document.body.append(tickLayer);
+let tickBlocks = [], tickQueued = false;
+function syncTicks() {
+  tickQueued = false;
+  const root = ui.doc.querySelector('.ProseMirror');
+  const wraps = root && root.isContentEditable !== false
+    ? [...root.querySelectorAll('.milkdown-list-item-block .label-wrapper')].filter(w => w.querySelector('.label.checked, .label.unchecked'))
+    : [];
+  tickBlocks = wraps.map(w => w.closest('.milkdown-list-item-block'));
+  while (tickLayer.children.length < wraps.length) tickLayer.append(makeCover());
+  while (tickLayer.children.length > wraps.length) tickLayer.lastChild.remove();
+  wraps.forEach((w, i) => {
+    const r = w.getBoundingClientRect(), pad = 5, c = tickLayer.children[i];
+    c.dataset.i = i;
+    c.style.cssText = `left:${r.left + scrollX - pad}px;top:${r.top + scrollY - pad}px;width:${r.width + pad * 2}px;height:${r.height + pad * 2}px`;
+  });
+}
+const queueTicks = () => { if (useCovers && !tickQueued) { tickQueued = true; requestAnimationFrame(syncTicks); } };
+if (useCovers) {
+  new MutationObserver(queueTicks).observe(ui.doc, { childList: true, subtree: true, attributes: true, characterData: true });
+  addEventListener('resize', queueTicks);
+  document.addEventListener('load', queueTicks, true); // pictures loading move things down
+  document.fonts?.ready.then(queueTicks);
+  tickLayer.addEventListener('click', e => {
+    const cover = e.target.closest('.tick-cover');
+    const block = cover && tickBlocks[+cover.dataset.i];
+    if (block?.isConnected) toggleBox(block, { tapped: true });
+  });
 }
 // Ticking a checkbox. Crepe flips the box on touch-down and redraws it straight away, which loses the
 // rest of that tap (iPhone Safari drops its click, and the touch events go to the removed box), so there
@@ -569,7 +635,7 @@ const checkboxOf = t => {
   const wrap = t.closest?.('.milkdown-list-item-block .label-wrapper');
   return wrap?.querySelector('.label.checked, .label.unchecked') ? wrap.closest('.milkdown-list-item-block') : null;
 };
-function toggleBox(block) {
+function toggleBox(block, { tapped = false } = {}) {
   const view = editorView();
   if (!view?.editable) return;
   const $pos = view.state.doc.resolve(view.posAtDOM(block.querySelector('.content-dom'), 0));
@@ -578,9 +644,21 @@ function toggleBox(block) {
     if (node.type.name !== 'list_item' || node.attrs.checked == null) continue;
     const tr = view.state.tr.setNodeMarkup($pos.before(d), undefined, { ...node.attrs, checked: !node.attrs.checked });
     view.dispatch(tr);
-    haptic();
+    haptic({ tapped });
+    if (!node.attrs.checked) celebrateTick($pos.before(d));
     return;
   }
+}
+// The box pops and a line sweeps through the text (only when you tick it, not when a draft loads).
+function celebrateTick(pos) {
+  requestAnimationFrame(() => {
+    const block = editorView()?.nodeDOM(pos)?.closest?.('.milkdown-list-item-block') || editorView()?.nodeDOM(pos);
+    const label = block?.querySelector?.(':scope > .list-item > .label-wrapper .label');
+    if (!label) return;
+    label.classList.remove('tick'); void label.offsetWidth; label.classList.add('tick');
+    block.classList.add('striking');
+    setTimeout(() => { label.classList.remove('tick'); block.classList.remove('striking'); }, 520);
+  });
 }
 document.addEventListener('pointerdown', e => {
   if (!checkboxOf(e.target)) return;
@@ -638,7 +716,7 @@ function chip(tag, { onRemove, onClick, pressed } = {}) {
     const x = document.createElement('button');
     x.type = 'button'; x.className = 'chip-x'; x.textContent = '×';
     x.setAttribute('aria-label', `Remove tag ${tag}`);
-    x.onclick = e => { e.stopPropagation(); onRemove(); };
+    x.onclick = e => { e.stopPropagation(); el.classList.add('leaving'); setTimeout(onRemove, 160); };
     el.append(x);
   }
   return el;
@@ -675,6 +753,10 @@ function createdOf(rec) {
 
 function renderTags({ editing = false } = {}) {
   const tags = tagsOf(current?.frontmatter);
+  // A tag you just added pops in (not every tag each time a draft opens).
+  const prev = renderTags.shown;
+  renderTags.shown = { id: current?.id, tags };
+  const fresh = t => prev && prev.id === current?.id && !prev.tags.includes(t);
   ui.tagbar.innerHTML = '';
   const created = createdOf(current);
   if (created) {
@@ -684,7 +766,11 @@ function renderTags({ editing = false } = {}) {
     c.title = 'Created ' + new Date(created).toLocaleString('en-US', { dateStyle: 'full', timeStyle: 'short' });
     ui.tagbar.append(c);
   }
-  for (const t of tags) ui.tagbar.append(chip(t, { onRemove: () => setCurrentTags(tags.filter(x => x !== t)) }));
+  for (const t of tags) {
+    const c = chip(t, { onRemove: () => setCurrentTags(tags.filter(x => x !== t)) });
+    if (fresh(t)) c.classList.add('pop-in');
+    ui.tagbar.append(c);
+  }
   if (!editing) {
     const add = document.createElement('button');
     add.type = 'button'; add.className = 'chip add';
@@ -835,11 +921,15 @@ async function renderList() {
   for (const t of tags) ui.tagFilter.append(option(t, t, counts.get(t) || 0));
   if (tagFilter) all = all.filter(d => tagsOf(fmOf(d)).includes(tagFilter));
   all.sort((a, b) => isPinned(fmOf(b)) - isPinned(fmOf(a))); // pinned first, otherwise newest first (stable)
+  // Where each row was, so rows that move (pinning, a draft jumping to the top) glide to their new place.
+  const before = new Map([...ui.list.querySelectorAll('.item[data-id]')].map(el => [el.dataset.id, el.getBoundingClientRect().top]));
   ui.list.innerHTML = '';
   let prevPinned = false;
   for (const d of all) {
     const li = document.createElement('li');
     li.className = 'item' + (current && d.id === current.id ? ' active' : '');
+    li.dataset.id = d.id;
+    li.style.setProperty('--i', ui.list.children.length);
     const body = document.createElement('div');
     body.className = 'item-body';
     const t = document.createElement('div');
@@ -876,6 +966,7 @@ async function renderList() {
     actions.append(
       act('pin', pinned ? 'Unpin' : 'Pin', () => togglePin(d.id), pinned ? 'on' : ''),
       act('trash', 'Delete', () => removeDraft(d.id), 'danger'));
+    actions.querySelectorAll('.item-act').forEach(tickOn);
     li.prepend(actions);
     if (touch) swipeable(li);
     else {
@@ -888,6 +979,14 @@ async function renderList() {
       li.addEventListener('contextmenu', e => { e.preventDefault(); openRow(li); });
     }
     ui.list.append(li);
+  }
+  if (before.size && !ui.list.classList.contains('arriving') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    for (const li of ui.list.querySelectorAll('.item[data-id]')) {
+      const was = before.get(li.dataset.id);
+      if (was == null) { li.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.22,1,.36,1)' }); continue; }
+      const dy = was - li.getBoundingClientRect().top;
+      if (Math.abs(dy) > 1) li.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.22,1,.36,1)' });
+    }
   }
   renderStreak();
 }
@@ -926,7 +1025,10 @@ async function renderStreak() {
   while (days.has(dayKey(day))) { n++; day.setDate(day.getDate() - 1); }
   const el = $('#streak');
   el.innerHTML = icon('flame') + `<span>${n}</span>`;
-  el.classList.toggle('lit', days.has(dayKey(Date.now())));
+  const lit = days.has(dayKey(Date.now()));
+  if (lit && renderStreak.wasLit === false) { el.classList.add('just'); setTimeout(() => el.classList.remove('just'), 800); }
+  renderStreak.wasLit = lit;
+  el.classList.toggle('lit', lit);
   el.title = n === 1 ? '1 day in a row' : `${n} days in a row`;
   el.setAttribute('aria-label', el.title);
 }
@@ -1033,6 +1135,12 @@ async function removeDraft(id) {
   if (isCurrent) await flushSave();
   const rec = await drafts.get(id);
   if (!rec) return;
+  const row = ui.list.querySelector(`.item[data-id="${CSS.escape(id)}"]`);
+  if (row && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    row.style.maxHeight = row.offsetHeight + 'px'; void row.offsetHeight;
+    row.classList.add('leaving');
+    await new Promise(res => setTimeout(res, 360));
+  }
   await drafts.put({ ...rec, deleted: true });
   if (isCurrent) {
     current = null;
@@ -1174,9 +1282,14 @@ addEventListener('scroll', () => {
   else if (dy > 6) hideChromeWhileTyping();
 }, { passive: true });
 
-function toggleDrawer(open = !ui.chrome.classList.contains('drawer-open')) {
+function toggleDrawer(open = !ui.chrome.classList.contains('drawer-open'), { arrive = true } = {}) {
+  const was = ui.chrome.classList.contains('drawer-open');
   ui.chrome.classList.toggle('drawer-open', open);
   localStorage.setItem('scratch-app:drawer', open ? '1' : '0');
+  if (open && !was && arrive) {
+    ui.list.classList.add('arriving');
+    clearTimeout(toggleDrawer.t); toggleDrawer.t = setTimeout(() => ui.list.classList.remove('arriving'), 900);
+  }
   if (open) { renderList(); showChrome(); }
 }
 
@@ -1199,7 +1312,17 @@ function showConnection(editing) {
 }
 $('#change-connection').onclick = () => showConnection(true);
 $('#settings-close').innerHTML = icon('close');
-$('#settings-close').onclick = () => ui.settings.close();
+// Closing fades the dialog out first.
+function closeSettings() {
+  const d = ui.settings;
+  if (!d.open || d.classList.contains('closing')) return;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { d.close(); return; }
+  d.classList.add('closing');
+  setTimeout(() => { d.classList.remove('closing'); d.close(); }, 170);
+}
+ui.settings.addEventListener('cancel', e => { e.preventDefault(); closeSettings(); }); // Escape
+ui.settings.addEventListener('click', e => { if (e.target === ui.settings) closeSettings(); }); // tap outside
+$('#settings-close').onclick = closeSettings;
 
 ui.form.addEventListener('submit', async e => {
   e.preventDefault();
@@ -1220,7 +1343,7 @@ ui.form.addEventListener('submit', async e => {
   localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
   gh = candidate;
   lastError = '';
-  ui.settings.close();
+  closeSettings();
   runSync();
 });
 
@@ -1228,7 +1351,7 @@ $('#disconnect').onclick = () => {
   if (!confirm('Disconnect GitHub on this device? Your drafts stay here and on GitHub.')) return;
   localStorage.removeItem(CFG_KEY);
   gh = null; lastError = '';
-  ui.settings.close();
+  closeSettings();
   setStatus();
 };
 
@@ -1237,19 +1360,25 @@ ui.menuBtn.onclick = () => toggleDrawer();
 ui.scrim.onclick = () => toggleDrawer(false);
 ui.newBtn.onclick = createDraft;
 ui.newBtn.innerHTML = icon('plus');
+tickOn(ui.newBtn);
 $('#settings-btn').innerHTML = icon('settings');
 $('#settings-btn').onclick = openSettings;
 $('#sync-btn').onclick = () => { if (gh) runSync(); };
 
 // ---------- Popovers: the note's "⋯" menu and the tag filter ----------
+const popOpen = p => !p.hidden && !p.classList.contains('closing');
 function closePopovers(except) {
-  document.querySelectorAll('.popover').forEach(p => { if (p !== except) p.hidden = true; });
+  document.querySelectorAll('.popover').forEach(p => {
+    if (p === except || !popOpen(p)) return;
+    p.classList.add('closing');
+    setTimeout(() => { if (p.classList.contains('closing')) { p.classList.remove('closing'); p.hidden = true; } }, 140);
+  });
   document.querySelectorAll('[aria-haspopup]').forEach(b => b.setAttribute('aria-expanded', 'false'));
 }
 function togglePopover(btn, pop) {
-  const open = pop.hidden;
-  closePopovers(pop);
-  pop.hidden = !open;
+  const open = !popOpen(pop);
+  if (open) { pop.classList.remove('closing'); closePopovers(pop); pop.hidden = false; }
+  else closePopovers();
   btn.setAttribute('aria-expanded', String(open));
 }
 document.addEventListener('pointerdown', e => {

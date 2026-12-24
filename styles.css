@@ -12,6 +12,10 @@
   --ui: var(--mono);             /* menus, buttons and labels, set in capitals */          /* the writing font; Settings can switch it to --serif */
   --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
   --drawer: 300px;
+  /* Motion: one family of curves, so everything moves alike. */
+  --ease-out: cubic-bezier(.22, 1, .36, 1);       /* quick start, soft landing */
+  --ease-spring: cubic-bezier(.34, 1.45, .64, 1); /* a touch of overshoot */
+  --ease-in-out: cubic-bezier(.65, 0, .35, 1);
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -25,7 +29,7 @@ body { font-family: var(--ui); -webkit-font-smoothing: antialiased; overflow-x: 
 button { font: inherit; color: inherit; cursor: pointer; }
 
 /* ---------- Editor ---------- */
-#editor { min-height: 100vh; min-height: 100dvh; transition: margin-left .25s ease; }
+#editor { min-height: 100vh; min-height: 100dvh; transition: margin-left .42s var(--ease-out); }
 #editor .milkdown {
   --crepe-color-background: var(--bg);
   --crepe-color-on-background: var(--fg);
@@ -108,7 +112,7 @@ body[data-font="mono"] #editor .milkdown .ProseMirror p { font-size: 17px; line-
 .choice .text-btn[aria-pressed="true"] { color: var(--fg); background: color-mix(in srgb, var(--fg) 7%, transparent); }
 
 /* ---------- Floating chrome ---------- */
-.chrome { position: fixed; z-index: 20; transition: opacity .35s ease, transform .35s ease; }
+.chrome { position: fixed; z-index: 20; transition: opacity .35s var(--ease-out), transform .45s var(--ease-out), left .42s var(--ease-out); }
 body.typing .chrome { opacity: 0; pointer-events: none; transform: translateY(-8px); }
 body.drawer-open .chrome { opacity: 1; pointer-events: auto; transform: none; }
 
@@ -128,13 +132,13 @@ body.drawer-open #menu-btn { left: calc(var(--drawer) + 14px); }
   font-size: 12.5px; color: var(--muted); max-width: 60vw;
 }
 #status .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
+#status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; transition: background .4s ease; }
 #status[data-state="ok"] .dot { background: var(--accent); }
 #status[data-state="pending"] .dot, #status[data-state="busy"] .dot { background: #c9a227; }
 #status[data-state="busy"] .dot { animation: pulse 1s infinite alternate; }
 #status[data-state="error"] .dot { background: var(--danger); }
 #status[data-state="error"] .label { color: var(--danger); }
-@keyframes pulse { to { opacity: .3; } }
+@keyframes pulse { to { opacity: .3; transform: scale(.8); } }
 @media (max-width: 640px) { #status .sep, #status #words { display: none; } }
 
 /* ---------- Drawer ---------- */
@@ -143,12 +147,13 @@ body.drawer-open #menu-btn { left: calc(var(--drawer) + 14px); }
   background: var(--panel); border-right: 1px solid var(--line);
   display: flex; flex-direction: column;
   padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
-  transform: translateX(-100%); transition: transform .25s ease;
+  transform: translateX(-100%); transition: transform .42s var(--ease-out), box-shadow .42s ease;
 }
 body.drawer-open #drawer { transform: none; }
+@media (max-width: 900px) { body.drawer-open #drawer { box-shadow: 12px 0 40px -18px rgba(0,0,0,.35); } }
 @media (min-width: 901px) { body.drawer-open #editor { margin-left: var(--drawer); } }
 
-#scrim { position: fixed; inset: 0; z-index: 25; background: rgba(0,0,0,.25); opacity: 0; pointer-events: none; transition: opacity .25s; }
+#scrim { position: fixed; inset: 0; z-index: 25; background: rgba(0,0,0,.25); opacity: 0; pointer-events: none; transition: opacity .42s var(--ease-out); }
 @media (max-width: 900px) {
   #drawer { width: min(86vw, 340px); }
   body.drawer-open #scrim { opacity: 1; pointer-events: auto; }
@@ -168,20 +173,20 @@ body.drawer-open #drawer { transform: none; }
 #drawer .brand { font-size: 12.5px; }
 #list { list-style: none; margin: 0; padding: 4px 8px; overflow-y: auto; flex: 1; }
 .item { position: relative; border-radius: 8px; cursor: pointer; overflow: hidden; }
-.item-body { position: relative; z-index: 1; padding: 10px 12px; background: var(--panel); border-radius: 8px; transition: width .2s ease, background .15s; overflow: hidden; }
+.item-body { position: relative; z-index: 1; padding: 10px 12px; background: var(--panel); border-radius: 8px; transition: width .38s var(--ease-spring), background .2s ease; overflow: hidden; }
 @media (hover: hover) { .item:hover .item-body { background: color-mix(in srgb, var(--fg) 5%, var(--panel)); } }
 .item.active .item-body { background: color-mix(in srgb, var(--fg) 8%, var(--panel)); }
 /* Swiped (or "⋯"): a focused view of just this draft, for pinning or deleting. */
 .item.open .item-body { background: color-mix(in srgb, var(--fg) 12%, var(--panel)); }
 /* Focused row: same height, the chips fade out and the title glides down to the middle (no jump). */
-.item-tags { transition: opacity .18s ease; }
-.item-title { transition: transform .2s ease; }
+.item-tags { transition: opacity .2s ease; }
+.item-title { transition: transform .38s var(--ease-out); }
 .item.swiping .item-tags, .item.open .item-tags { opacity: 0; pointer-events: none; }
 .item.open .item-title { transform: translateY(12px); }
-#list:has(.item.open) > :not(.open) { opacity: .35; transition: opacity .2s; }
+#list:has(.item.open) > :not(.open) { opacity: .35; }
 /* ...and the draft you're editing drops its highlight, so the swiped one is the only one picked out. */
 #list:has(.item.open) .item.active:not(.open) .item-body { background: var(--panel); }
-#list > * { transition: opacity .2s; }
+#list > * { transition: opacity .3s var(--ease-out); }
 /* No text selection or iOS preview menu on drafts in the list. */
 body.touch .item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .item-actions {
@@ -193,8 +198,11 @@ body.touch .item { -webkit-touch-callout: none; -webkit-user-select: none; user-
   width: 40px; height: 40px; border: 0; border-radius: 50%; padding: 0;
   display: grid; place-items: center;
   background: color-mix(in srgb, var(--fg) 7%, transparent); color: var(--muted);
-  transition: background .15s, color .15s;
 }
+/* The pin and trash grow in as the row settles open, one after the other. */
+.item:not(.open) .item-act { transform: scale(.6); opacity: 0; }
+.item.swiping:not(.open) .item-act { transform: scale(.8); opacity: .7; }
+.item.open .item-act + .item-act { transition-delay: 0s, 0s, .04s, .04s; }
 @media (hover: hover) { .item-act:hover { color: var(--fg); } }
 .item-act.on { color: var(--fg); background: color-mix(in srgb, var(--fg) 16%, transparent); }
 .item-act.danger { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
@@ -210,7 +218,7 @@ body.touch .item { -webkit-touch-callout: none; -webkit-user-select: none; user-
   position: absolute; right: 6px; top: 6px; z-index: 2; /* on the title's line, clear of the chips */
   width: 28px; height: 28px; border: 0; border-radius: 50%; padding: 0;
   display: grid; place-items: center; background: none; color: var(--muted);
-  opacity: 0; transition: opacity .15s;
+  opacity: 0; transition: opacity .2s ease, background .15s;
 }
 @media (hover: hover) { .item-more:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 7%, transparent); } }
 .item:hover .item-more, .item-more:focus-visible { opacity: 1; }
@@ -219,13 +227,13 @@ body.touch .item { -webkit-touch-callout: none; -webkit-user-select: none; user-
 @media (hover: hover) { .item-act { width: 34px; height: 34px; } }
 #toast {
   position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 20px); z-index: 40;
-  transform: translate(-50%, 12px); opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s;
+  transform: translate(-50%, 16px) scale(.96); opacity: 0; pointer-events: none; transition: opacity .25s ease, transform .45s var(--ease-spring);
   display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px);
   padding: 10px 10px 10px 16px; border-radius: 10px;
   background: var(--fg); color: var(--bg); font: 12px var(--ui);
   box-shadow: 0 8px 28px -10px rgba(0,0,0,.35);
 }
-#toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+#toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); pointer-events: auto; }
 #toast span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #toast button { flex: none; border: 0; background: none; color: inherit; font: 11.5px var(--ui); letter-spacing: .06em; text-transform: uppercase; text-decoration: underline; text-underline-offset: 3px; padding: 6px 8px; }
 .item-title { font-family: var(--write); font-size: 15.5px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -244,6 +252,16 @@ dialog {
   background: var(--bg); color: var(--fg); width: min(440px, calc(100vw - 32px));
 }
 dialog::backdrop { background: rgba(0,0,0,.3); }
+dialog[open] { animation: dialog-in .38s var(--ease-spring); }
+dialog[open]::backdrop { animation: fade-in .3s ease; }
+dialog.closing { animation: dialog-out .18s ease-in forwards; }
+dialog.closing::backdrop { animation: fade-out .18s ease-in forwards; }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+@keyframes dialog-out { to { opacity: 0; transform: translateY(8px) scale(.97); } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+#gh-fields:not([hidden]), #connected-actions:not([hidden]) { animation: rise-in .3s var(--ease-out); }
+@keyframes rise-in { from { opacity: 0; transform: translateY(6px); } }
 dialog form { padding: 22px; display: grid; gap: 12px; }
 dialog h2 { font-weight: 500; margin: 0; font-size: 14px; }
 dialog label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
@@ -329,6 +347,12 @@ dialog .primary { font-size: 12px; }
 #editor .milkdown .milkdown-slash-menu .menu-groups .menu-group li:is(.hover, .active) { background: var(--crepe-color-hover); }
 #editor .milkdown .milkdown-slash-menu .menu-groups .menu-group li:is(.hover, .active) svg { fill: var(--accent); color: var(--accent); opacity: 1; }
 
+/* Menus grow out from where they're anchored. */
+#editor .milkdown .milkdown-slash-menu[data-show="true"] { animation: menu-in .24s var(--ease-out); transform-origin: top left; }
+#editor .milkdown .milkdown-toolbar[data-show="true"] { animation: menu-in .2s var(--ease-out); transform-origin: bottom center; }
+@keyframes menu-in { from { opacity: 0; transform: translateY(4px) scale(.97); } }
+#editor .milkdown .milkdown-slash-menu .menu-groups .menu-group li { transition: background .12s ease; }
+
 /* Link preview and link edit boxes */
 #editor .milkdown :is(.milkdown-link-preview > .link-preview, .milkdown-link-edit > .link-edit) { box-shadow: var(--crepe-shadow-1); }
 #editor .milkdown .milkdown-link-preview > .link-preview > .link-display,
@@ -355,6 +379,21 @@ dialog .primary { font-size: 12px; }
   text-decoration-color: color-mix(in srgb, var(--muted) 80%, transparent);
   color: var(--muted);
 }
+#editor .milkdown .milkdown-list-item-block .content-dom > :is(p, h1, h2, h3, h4) {
+  transition: color .3s ease, text-decoration-color .3s ease;
+}
+/* Ticking a box: it pops, and a line sweeps through the text. */
+#editor .milkdown .milkdown-list-item-block .label.tick { animation: tick .42s var(--ease-spring); }
+@keyframes tick { 0% { transform: scale(.7); } 55% { transform: scale(1.18); } 100% { transform: scale(1); } }
+#editor .milkdown .milkdown-list-item-block.striking > .list-item > .children > .content-dom > :is(p, h1, h2, h3, h4) {
+  text-decoration-color: transparent;
+  display: inline; -webkit-box-decoration-break: clone; box-decoration-break: clone; /* the line follows the words, on every line */
+  background: linear-gradient(color-mix(in srgb, var(--muted) 80%, transparent), color-mix(in srgb, var(--muted) 80%, transparent)) 0 58% / 0 1px no-repeat;
+  animation: strike .42s var(--ease-in-out) forwards;
+}
+/* (inline drops the paragraph's own top/bottom padding, so the line box carries it instead) */
+#editor .milkdown .milkdown-list-item-block.striking > .list-item > .children > .content-dom:has(> :only-child) { padding-block: 4px; }
+@keyframes strike { to { background-size: 100% 1px; } }
 
 /* ---------- Tags ---------- */
 #tagbar {
@@ -374,7 +413,12 @@ body.typing #tagbar:not(:focus-within) { opacity: 0; }
   height: 24px; padding: 0 9px; border: 0; border-radius: 999px;
   font: 11px var(--ui); letter-spacing: .04em; white-space: nowrap;
   background: hsl(var(--h) 45% 50% / .14); color: hsl(var(--h) 40% 32%);
+  transition: transform .2s var(--ease-spring), opacity .2s ease;
 }
+.chip.pop-in { animation: chip-in .4s var(--ease-spring); }
+@keyframes chip-in { from { opacity: 0; transform: scale(.6); } }
+.chip.leaving { transform: scale(.6); opacity: 0; }
+.chip-input { animation: chip-in .3s var(--ease-out); }
 @media (prefers-color-scheme: dark) { .chip { background: hsl(var(--h) 40% 60% / .18); color: hsl(var(--h) 45% 78%); } }
 .chip-x { border: 0; background: none; color: inherit; opacity: .55; padding: 0 0 0 4px; font-size: 14px; line-height: 1; }
 @media (hover: hover) { .chip-x:hover { opacity: 1; } }
@@ -437,10 +481,14 @@ body.touch #editor .milkdown .milkdown-slash-menu .tab-group ul li { padding: 8p
   padding: 6px; border: 1px solid var(--line); border-radius: 12px;
   background: var(--bg); box-shadow: 0 14px 40px -14px rgba(0,0,0,.3);
   display: grid; gap: 1px;
-  animation: pop .14s ease-out;
+  animation: pop .26s var(--ease-spring); transform-origin: top right;
 }
+.popover.closing { animation: pop-out .14s ease-in forwards; }
+#tag-filter { transform-origin: top center; }
 .popover[hidden] { display: none; }
-@keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+@keyframes pop { from { opacity: 0; transform: translateY(-6px) scale(.94); } }
+@keyframes pop-out { to { opacity: 0; transform: translateY(-4px) scale(.96); } }
+.popover button { transition: background .12s ease; }
 .popover button {
   display: flex; align-items: center; gap: 10px; width: 100%;
   padding: 10px 12px; border: 0; border-radius: 8px; background: none; color: var(--fg); text-align: left;
@@ -479,6 +527,8 @@ body[data-font="serif"] { --label-nudge: .36em; }
 }
 #list-pill:active { background: color-mix(in srgb, var(--fg) 6%, var(--bg)); }
 #list-pill[hidden] { display: none; }
+#list-pill:not([hidden]) { animation: pill-in .32s var(--ease-spring); }
+@keyframes pill-in { from { opacity: 0; transform: translateX(-50%) translateY(-6px) scale(.9); } }
 #list-pill svg { width: 18px; height: 18px; }
 
 /* Carousel: a "+" tile at the end adds more pictures. */
@@ -505,3 +555,41 @@ dialog form { position: relative; }
 dialog #connected-actions { justify-content: space-between; margin-left: -8px; }
 #gh-fields { display: grid; gap: 12px; }
 #gh-fields[hidden], #connected-actions[hidden] { display: none; }
+
+/* ---------- Motion ---------- */
+/* Pressing anything gives a little: it sinks a touch and springs back. */
+:is(.icon-btn, .icon-action, .item-act, .item-more, .primary, .text-btn, #list-pill, .chip.add, .popover button, #toast button) {
+  transition-property: background, color, opacity, transform;
+  transition-duration: .15s, .15s, .2s, .35s;
+  transition-timing-function: ease, ease, ease, var(--ease-spring);
+}
+:is(.icon-btn, .icon-action, .item-act, .item-more, .primary, .text-btn, .chip.add):active { transform: scale(.9); transition-duration: .15s, .15s, .2s, .08s; }
+:is(.popover button, #toast button):active { transform: scale(.97); transition-duration: .15s, .15s, .2s, .08s; }
+#list-pill:active { transform: translateX(-50%) scale(.94); transition-duration: .15s, .15s, .2s, .08s; }
+
+/* Opening a draft: it settles in instead of popping into place. */
+#doc.entering .ProseMirror { animation: doc-in .45s var(--ease-out); }
+@keyframes doc-in { from { opacity: 0; transform: translateY(8px); } }
+/* Changing the writing font cross-fades. */
+body.font-switch #editor .ProseMirror { animation: fade-in .35s ease; }
+
+/* The drawer's drafts drift in, one after another, as it opens. */
+body.drawer-open #list.arriving > * { animation: row-in .5s var(--ease-out) backwards; animation-delay: calc(min(var(--i, 0), 10) * 22ms + 60ms); }
+@keyframes row-in { from { opacity: 0; transform: translateX(-14px); } }
+/* A draft being deleted folds away. */
+.item.leaving { transition: opacity .2s ease, transform .3s var(--ease-in-out), max-height .3s var(--ease-in-out) .08s, margin .3s; opacity: 0; transform: translateX(-24px); max-height: 0 !important; }
+
+/* The streak flame flickers when today's writing lights it. */
+#streak.lit.just svg { animation: flame .7s var(--ease-spring); }
+@keyframes flame { 0% { transform: scale(.6) rotate(-8deg); } 60% { transform: scale(1.25) rotate(4deg); } 100% { transform: none; } }
+
+/* Invisible switch labels over things you tap, so iPhones give a haptic tick (see haptics in app.js). */
+.tick-cover { position: absolute; inset: 0; margin: 0; padding: 0; opacity: 0; cursor: inherit; z-index: 3; -webkit-tap-highlight-color: transparent; }
+.tick-cover input { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); opacity: 0; }
+#tick-layer { position: absolute; top: 0; left: 0; width: 0; height: 0; z-index: 14; }
+#tick-layer .tick-cover { inset: auto; }
+:is(.item-act, #new-btn) { position: relative; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
+}
