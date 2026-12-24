@@ -672,7 +672,8 @@ function renderTags({ editing = false } = {}) {
 
 function onEdit(md) {
   // An empty last line (see "always a line to type on") is stored as "<br />"; leave those off the file.
-  md = md.replace(/(?:\n[ \t]*<br\s*\/?>[ \t]*)+\s*$/, '\n');
+  // Same for empty list or checklist lines left at the very end.
+  md = md.replace(/(?:\s*\n[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?<br\s*\/?>[ \t]*)+\s*$/, '\n');
   if (!current || md === current.body) return;
   current.body = md;
   current.dirty = true;
@@ -966,6 +967,7 @@ const ICONS = {
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
   plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
   settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
   list: '<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>',
   flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
@@ -1136,13 +1138,21 @@ function openSettings() {
   ui.form.branch.value = c.branch || 'main';
   ui.form.token.value = c.token || '';
   ui.formMsg.textContent = '';
-  $('#disconnect').hidden = !gh;
+  showConnection(!gh);
   ui.settings.showModal();
 }
+// Connected: the repo and Sync now, with Change/Disconnect. Not connected, or changing: the form.
+function showConnection(editing) {
+  $('#gh-fields').hidden = !editing;
+  $('#connected-actions').hidden = editing || !gh;
+  for (const el of $('#gh-fields').querySelectorAll('input')) el.disabled = !editing; // a hidden form mustn't block anything
+}
+$('#change-connection').onclick = () => showConnection(true);
+$('#settings-close').innerHTML = icon('close');
+$('#settings-close').onclick = () => ui.settings.close();
 
 ui.form.addEventListener('submit', async e => {
   e.preventDefault();
-  if (e.submitter?.value === 'cancel') { ui.settings.close(); return; }
   const cfg = {
     owner: ui.form.owner.value.trim(),
     repo: ui.form.repo.value.trim().replace(/\.git$/, ''),

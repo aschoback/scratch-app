@@ -90,6 +90,7 @@
 
   <dialog id="settings">
     <form id="settings-form" method="dialog">
+      <button type="button" id="settings-close" class="icon-action" aria-label="Close" title="Close"></button>
       <h2>Writing</h2>
       <div class="row choice" role="group" aria-label="Space between paragraphs">
         <span class="label">Spacing</span>
@@ -102,6 +103,12 @@
         <span id="sync-label">Not connected</span>
         <button type="button" id="sync-btn" class="text-btn" title="Sync now (⌘S)">Sync now ↻</button>
       </div>
+      <!-- Connected: just the repo, Sync now, and these. Not connected (or "Change"): the form below. -->
+      <div class="row sync-row" id="connected-actions" hidden>
+        <button type="button" id="change-connection" class="text-btn">Change repo or token</button>
+        <button type="button" id="disconnect" class="text-btn danger">Disconnect</button>
+      </div>
+      <div id="gh-fields">
       <p class="hint">Drafts save to <code>drafts/</code> and images to <code>images/</code> in a private repo. Claude Code can then read and edit the same files.</p>
       <label>Owner <input name="owner" placeholder="your-github-username" required autocomplete="off" autocapitalize="off"></label>
       <label>Repo <input name="repo" placeholder="drafts" required autocomplete="off" autocapitalize="off"></label>
@@ -110,10 +117,9 @@
       <p class="hint">Use a fine-grained token limited to this one repo, with <b>Contents: Read and write</b>. It stays in this browser only.</p>
       <p id="settings-msg" class="msg"></p>
       <div class="actions">
-        <button type="button" id="disconnect" class="text-btn danger" hidden>Disconnect</button>
         <span class="spacer"></span>
-        <button value="cancel" formnovalidate class="text-btn">Cancel</button>
         <button value="save" class="primary">Connect</button>
+      </div>
       </div>
     </form>
   </dialog>

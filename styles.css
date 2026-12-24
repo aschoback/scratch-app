@@ -512,3 +512,8 @@ dialog hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 
 dialog .choice { margin-left: -8px; }
 dialog .sync-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
 dialog #sync-label { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog form { position: relative; }
+#settings-close { position: absolute; top: 12px; right: 12px; }
+dialog #connected-actions { justify-content: space-between; margin-left: -8px; }
+#gh-fields { display: grid; gap: 12px; }
+#gh-fields[hidden], #connected-actions[hidden] { display: none; }
