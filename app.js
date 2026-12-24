@@ -801,7 +801,7 @@ async function renderList() {
     row.className = 'item-tags';
     const when = document.createElement('span');
     when.className = 'chip plain date';
-    when.textContent = relTime(d.updated) + (d.dirty && gh ? ' · not synced' : '');
+    when.textContent = relTime(d.updated);
     row.append(when);
     tagsOf(fmOf(d)).forEach(tg => row.append(chip(tg)));
     body.append(t, row);
