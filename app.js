@@ -413,10 +413,31 @@ function haptic() {
     if (document.activeElement !== had && had?.focus) had.focus({ preventScroll: true });
   }
 }
-// Ticking a checkbox (Crepe toggles it on pointerdown; the click that follows counts as a tap,
-// which iOS needs before it will buzz).
+// Ticking a checkbox. Crepe flips the box on touch-down and redraws it straight away, which loses the
+// rest of that tap (iPhone Safari drops its click, and the touch events go to the removed box), so there
+// is no tap left to buzz in. Instead the app flips the box itself, on the tap (click), and buzzes there.
+const checkboxOf = t => {
+  const wrap = t.closest?.('.milkdown-list-item-block .label-wrapper');
+  return wrap?.querySelector('.label.checked, .label.unchecked') ? wrap.closest('.milkdown-list-item-block') : null;
+};
+document.addEventListener('pointerdown', e => {
+  if (!checkboxOf(e.target)) return;
+  e.preventDefault(); e.stopPropagation(); // not Crepe's toggle, and don't move the cursor
+}, true);
 document.addEventListener('click', e => {
-  if (e.target.closest?.('.milkdown-list-item-block .label-wrapper')?.querySelector('.label.checked, .label.unchecked')) haptic();
+  const block = checkboxOf(e.target);
+  if (!block) return;
+  e.preventDefault(); e.stopPropagation();
+  const view = editorView();
+  if (!view?.editable) return;
+  const $pos = view.state.doc.resolve(view.posAtDOM(block.querySelector('.content-dom'), 0));
+  for (let d = $pos.depth; d > 0; d--) {
+    const node = $pos.node(d);
+    if (node.type.name !== 'list_item' || node.attrs.checked == null) continue;
+    view.dispatch(view.state.tr.setNodeMarkup($pos.before(d), undefined, { ...node.attrs, checked: !node.attrs.checked }));
+    haptic();
+    return;
+  }
 }, true);
 
 function setChecked(checked) {
