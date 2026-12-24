@@ -104,6 +104,7 @@ async function openDraft(rec, { save = true } = {}) {
   editorView()?.setProps({
     handleTextInput: (view, from, to, text) => carouselTextInput(view, text) || checklistShortcut(view, from, to, text),
     handleKeyDown: (view, e) => carouselEnter(view, e) || emptyListEnter(view, e),
+    handlePaste: pasteLinkOverSelection,
   });
   if (touch) editorView()?.dom.addEventListener('beforeinput', listEnter);
   updateWords(rec.body);
@@ -176,6 +177,21 @@ function addStyleItems(builder) {
     key: 'carousel', label: 'Carousel', icon: carouselIcon,
     onRun: ctx => { ctx.get('commands').call('ClearTextInCurrentBlock'); pickCarousel(); },
   });
+}
+
+// Paste a link over selected text: the text becomes that link (instead of being replaced by the URL).
+function pasteLinkOverSelection(view, e) {
+  const { selection, schema } = view.state;
+  if (selection.empty || !schema.marks.link || !selection.$from.sameParent(selection.$to)) return false;
+  const url = (e.clipboardData?.getData('text/plain') || '').trim();
+  if (!/^(https?:\/\/|mailto:)\S+$/i.test(url)) return false;
+  const tr = view.state.tr
+    .removeMark(selection.from, selection.to, schema.marks.link)
+    .addMark(selection.from, selection.to, schema.marks.link.create({ href: url }));
+  tr.setSelection(selection.constructor.near(tr.doc.resolve(selection.to)));
+  tr.removeStoredMark(schema.marks.link); // what you type next isn't part of the link
+  view.dispatch(tr);
+  return true;
 }
 
 // A carousel is a line of pictures, not somewhere to write: typing or Enter there goes to the line below
