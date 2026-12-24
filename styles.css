@@ -253,30 +253,34 @@ body.touch .item { -webkit-touch-callout: none; -webkit-user-select: none; user-
 @media (hover: hover) { .text-btn:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); } }
 .text-btn.danger { color: var(--danger); }
 
-/* ---------- Settings ---------- */
-dialog {
-  border: 1px solid var(--line); border-radius: 14px; padding: 0;
-  background: var(--bg); color: var(--fg); width: min(440px, calc(100vw - 32px));
+/* ---------- Settings: inside the sidebar ---------- */
+#drawer { overflow: hidden; }
+#drawer > :is(header, #list, footer) { transition: transform .5s var(--ease-out), opacity .3s ease; }
+#drawer.settings-open > :is(header, #list, footer, #tag-filter) { transform: translateY(-48px); opacity: 0; pointer-events: none; }
+#settings {
+  position: absolute; inset: 0; z-index: 5; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--panel); color: var(--fg);
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
+  transform: translateY(100%); visibility: hidden;
+  transition: transform .45s var(--ease-in-out), visibility 0s .45s;
 }
-dialog::backdrop { background: rgba(0,0,0,.3); }
-dialog[open] { animation: dialog-in .38s var(--ease-spring); }
-dialog[open]::backdrop { animation: fade-in .3s ease; }
-dialog.closing { animation: dialog-out .18s ease-in forwards; }
-dialog.closing::backdrop { animation: fade-out .18s ease-in forwards; }
-@keyframes dialog-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
-@keyframes dialog-out { to { opacity: 0; transform: translateY(8px) scale(.97); } }
+#drawer.settings-open #settings { transform: none; visibility: visible; transition: transform .55s var(--ease-out), visibility 0s; }
+/* ...and its rows settle in one after another. */
+#drawer.settings-open #settings-form > * { animation: rise-in .5s var(--ease-out) backwards; animation-delay: calc(min(var(--i, 0), 12) * 28ms + 120ms); }
+.settings-head { display: flex; align-items: center; justify-content: space-between; margin: -8px -8px 4px 0; }
+.settings-title { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
 #gh-fields:not([hidden]), #connected-actions:not([hidden]) { animation: rise-in .3s var(--ease-out); }
-@keyframes rise-in { from { opacity: 0; transform: translateY(6px); } }
-dialog form { padding: 22px; display: grid; gap: 12px; }
-dialog h2 { font-weight: 500; margin: 0; font-size: 14px; }
-dialog label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
-dialog input {
-  font: 15px var(--ui); color: var(--fg); background: var(--panel); text-transform: none; letter-spacing: normal;
+@keyframes rise-in { from { opacity: 0; transform: translateY(8px); } }
+#settings form { padding: 22px 20px 28px; display: grid; gap: 12px; }
+#settings h2 { font-weight: 500; margin: 0; font-size: 14px; }
+#settings label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+#settings input {
+  font: 15px var(--ui); color: var(--fg); background: var(--bg); text-transform: none; letter-spacing: normal;
   border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px;
 }
-dialog input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); }
+#settings input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); }
 .hint { font-size: 12px; color: var(--muted); margin: 0; line-height: 1.45; }
 .msg { font-size: 13px; color: var(--danger); margin: 0; min-height: 1em; }
 .actions { display: flex; align-items: center; gap: 6px; }
@@ -286,14 +290,14 @@ dialog input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 50%, tr
 /* ---------- UI type: Paper Mono in capitals ---------- */
 /* Draft titles, hints and anything you type stay in normal case. */
 .text-btn, #status, #drawer .brand, .choice .label, .item-meta,
-dialog h2, dialog label, dialog button {
+#settings h2, #settings label, #settings button {
   text-transform: uppercase;
   letter-spacing: .06em;
 }
-.text-btn, .choice, dialog label { font-size: 11.5px; }
+.text-btn, .choice, #settings label { font-size: 11.5px; }
 #status { font-size: 11px; }
 .item-meta { font-size: 10.5px; }
-dialog .primary { font-size: 12px; }
+#settings .primary { font-size: 12px; }
 
 /* ---------- Editor menus: selection toolbar, "/" block menu, link boxes ---------- */
 #editor .milkdown {
@@ -550,13 +554,11 @@ body[data-space="spaced"] #editor .milkdown .ProseMirror > p { margin-bottom: .7
 body[data-space="spaced"] #editor .milkdown .ProseMirror > p:has(+ :is(ul, ol)) { margin-bottom: .3em; }
 
 /* Settings dialog: spacing and the sync row */
-dialog hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
-dialog .choice { margin-left: -8px; }
-dialog .sync-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
-dialog #sync-label { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-dialog form { position: relative; }
-#settings-close { position: absolute; top: 12px; right: 12px; }
-dialog #connected-actions { justify-content: space-between; margin-left: -8px; }
+#settings hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
+#settings .choice { margin-left: -8px; }
+#settings .sync-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+#settings #sync-label { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#settings #connected-actions { justify-content: space-between; margin-left: -8px; }
 #gh-fields { display: grid; gap: 12px; }
 #gh-fields[hidden], #connected-actions[hidden] { display: none; }
 

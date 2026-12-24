@@ -79,6 +79,43 @@
         <button id="settings-btn" class="icon-action" title="Settings" aria-label="Settings"></button>
       </div>
     </footer>
+    <!-- Settings rise up inside the sidebar, in place of the drafts. -->
+    <section id="settings" aria-label="Settings" inert>
+      <form id="settings-form">
+        <div class="settings-head">
+          <span class="settings-title">Settings</span>
+          <button type="button" id="settings-close" class="icon-action" aria-label="Back to drafts" title="Back to drafts"></button>
+        </div>
+        <h2>Writing</h2>
+        <div class="row choice" role="group" aria-label="Space between paragraphs">
+          <span class="label">Spacing</span>
+          <button type="button" class="text-btn space-btn" data-space="tight" aria-pressed="false" title="No gap between paragraphs">Tight</button>
+          <button type="button" class="text-btn space-btn" data-space="spaced" aria-pressed="true" title="A gap after each paragraph">Spaced</button>
+        </div>
+        <hr>
+        <h2>Sync with GitHub</h2>
+        <div class="row sync-row">
+          <span id="sync-label">Not connected</span>
+          <button type="button" id="sync-btn" class="text-btn" title="Sync now (⌘S)">Sync now ↻</button>
+        </div>
+        <!-- Connected: just the repo, Sync now, and these. Not connected (or "Change"): the form below. -->
+        <div class="row sync-row" id="connected-actions" hidden>
+          <button type="button" id="change-connection" class="text-btn">Change repo or token</button>
+          <button type="button" id="disconnect" class="text-btn danger">Disconnect</button>
+        </div>
+        <div id="gh-fields">
+        <label>Owner <input name="owner" placeholder="your-github-username" required autocomplete="off" autocapitalize="off"></label>
+        <label>Repo <input name="repo" placeholder="drafts" required autocomplete="off" autocapitalize="off"></label>
+        <label>Branch <input name="branch" placeholder="main" autocomplete="off" autocapitalize="off"></label>
+        <label>Token <input name="token" type="password" placeholder="github_pat_…" required autocomplete="off"></label>
+        <p id="settings-msg" class="msg"></p>
+        <div class="actions">
+          <span class="spacer"></span>
+          <button value="save" class="primary">Connect</button>
+        </div>
+        </div>
+      </form>
+    </section>
   </aside>
 
   <main id="editor">
@@ -87,38 +124,5 @@
   </main>
 
 
-  <dialog id="settings">
-    <form id="settings-form" method="dialog">
-      <button type="button" id="settings-close" class="icon-action" aria-label="Close" title="Close"></button>
-      <h2>Writing</h2>
-      <div class="row choice" role="group" aria-label="Space between paragraphs">
-        <span class="label">Spacing</span>
-        <button type="button" class="text-btn space-btn" data-space="tight" aria-pressed="false" title="No gap between paragraphs">Tight</button>
-        <button type="button" class="text-btn space-btn" data-space="spaced" aria-pressed="true" title="A gap after each paragraph">Spaced</button>
-      </div>
-      <hr>
-      <h2>Sync with GitHub</h2>
-      <div class="row sync-row">
-        <span id="sync-label">Not connected</span>
-        <button type="button" id="sync-btn" class="text-btn" title="Sync now (⌘S)">Sync now ↻</button>
-      </div>
-      <!-- Connected: just the repo, Sync now, and these. Not connected (or "Change"): the form below. -->
-      <div class="row sync-row" id="connected-actions" hidden>
-        <button type="button" id="change-connection" class="text-btn">Change repo or token</button>
-        <button type="button" id="disconnect" class="text-btn danger">Disconnect</button>
-      </div>
-      <div id="gh-fields">
-      <label>Owner <input name="owner" placeholder="your-github-username" required autocomplete="off" autocapitalize="off"></label>
-      <label>Repo <input name="repo" placeholder="drafts" required autocomplete="off" autocapitalize="off"></label>
-      <label>Branch <input name="branch" placeholder="main" autocomplete="off" autocapitalize="off"></label>
-      <label>Token <input name="token" type="password" placeholder="github_pat_…" required autocomplete="off"></label>
-      <p id="settings-msg" class="msg"></p>
-      <div class="actions">
-        <span class="spacer"></span>
-        <button value="save" class="primary">Connect</button>
-      </div>
-      </div>
-    </form>
-  </dialog>
 </body>
 </html>

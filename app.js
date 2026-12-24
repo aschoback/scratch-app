@@ -10,7 +10,7 @@ const ui = {
   editor: $('#editor'), doc: $('#doc'), tagbar: $('#tagbar'), tagFilter: $('#tag-filter'),
   drawer: $('#drawer'), list: $('#list'), scrim: $('#scrim'),
   menuBtn: $('#menu-btn'), newBtn: $('#new-btn'), status: $('#status'), words: $('#words'),
-  settings: $('#settings'), form: $('#settings-form'), formMsg: $('#settings-msg'),
+  settings: $('#settings'), drawer: $('#drawer'), form: $('#settings-form'), formMsg: $('#settings-msg'),
   syncLabel: $('#sync-label'), chrome: document.body,
 };
 
@@ -544,11 +544,11 @@ ui.doc.addEventListener('click', e => {
   const drawer = $('#drawer'), scrim = ui.scrim;
   let x0, y0, t0, mode = null, decided = false, width = 0, dx = 0;
   const isOpen = () => ui.chrome.classList.contains('drawer-open');
-  const blocked = el => el.closest?.('#tagbar, .item, .milkdown-image-inline, .milkdown-image-block, table, .milkdown-slash-menu, .milkdown-toolbar, input, dialog, .popover, #list-pill');
+  const blocked = el => el.closest?.('#tagbar, .item, .milkdown-image-inline, .milkdown-image-block, table, .milkdown-slash-menu, .milkdown-toolbar, input, .popover, #list-pill');
   document.addEventListener('touchstart', e => {
     mode = null; decided = false;
     if (e.touches.length !== 1 || !matchMedia('(max-width: 900px)').matches) return;
-    if (blocked(e.target) || ui.settings.open) return;
+    if (blocked(e.target)) return;
     const sel = getSelection();
     if (!isOpen() && sel && !sel.isCollapsed) return; // dragging a selection
     const t = e.touches[0];
@@ -1166,6 +1166,7 @@ const ICONS = {
   plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
   settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
   close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
   more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
   list: '<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>',
   flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
@@ -1347,9 +1348,13 @@ function toggleDrawer(open = !ui.chrome.classList.contains('drawer-open'), { arr
     clearTimeout(toggleDrawer.t); toggleDrawer.t = setTimeout(() => ui.list.classList.remove('arriving'), 900);
   }
   if (open) { renderList(); showChrome(); }
+  // Put away, the sidebar forgets it was showing settings (once it's out of sight).
+  else setTimeout(() => { if (!ui.chrome.classList.contains('drawer-open') && settingsOpen()) closeSettings(); }, 450);
 }
 
-// ---------- Settings dialog ----------
+// ---------- Settings (in the sidebar) ----------
+// The drafts lift away and the settings rise up in their place; the chevron (or Escape) slides them back.
+const settingsOpen = () => ui.drawer.classList.contains('settings-open');
 function openSettings() {
   const c = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
   ui.form.owner.value = c.owner || '';
@@ -1358,7 +1363,13 @@ function openSettings() {
   ui.form.token.value = c.token || '';
   ui.formMsg.textContent = '';
   showConnection(!gh);
-  ui.settings.showModal();
+  closePopovers();
+  ui.list.querySelectorAll('.item.open').forEach(closeSwipe);
+  if (!ui.chrome.classList.contains('drawer-open')) toggleDrawer(true, { arrive: false });
+  ui.settings.inert = false;
+  ui.settings.scrollTop = 0;
+  ui.settings.querySelectorAll('#settings-form > *').forEach((el, i) => el.style.setProperty('--i', i));
+  ui.drawer.classList.add('settings-open');
   syncChoices();
 }
 // Connected: the repo and Sync now, with Change/Disconnect. Not connected, or changing: the form.
@@ -1368,17 +1379,12 @@ function showConnection(editing) {
   for (const el of $('#gh-fields').querySelectorAll('input')) el.disabled = !editing; // a hidden form mustn't block anything
 }
 $('#change-connection').onclick = () => showConnection(true);
-$('#settings-close').innerHTML = icon('close');
-// Closing fades the dialog out first.
+$('#settings-close').innerHTML = icon('down');
 function closeSettings() {
-  const d = ui.settings;
-  if (!d.open || d.classList.contains('closing')) return;
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { d.close(); return; }
-  d.classList.add('closing');
-  setTimeout(() => { d.classList.remove('closing'); d.close(); }, 170);
+  if (ui.settings.contains(document.activeElement)) document.activeElement.blur();
+  ui.drawer.classList.remove('settings-open');
+  ui.settings.inert = true;
 }
-ui.settings.addEventListener('cancel', e => { e.preventDefault(); closeSettings(); }); // Escape
-ui.settings.addEventListener('click', e => { if (e.target === ui.settings) closeSettings(); }); // tap outside
 $('#settings-close').onclick = closeSettings;
 
 ui.form.addEventListener('submit', async e => {
@@ -1463,7 +1469,8 @@ addEventListener('keydown', e => {
   else if (mod && e.shiftKey && e.code === 'Digit9' && ui.doc.contains(document.activeElement)) { e.preventDefault(); run('ToggleTaskList'); } // as in Google Docs
   else if (e.key === 'Escape' && ui.list.querySelector('.item.open')) ui.list.querySelectorAll('.item.open').forEach(closeSwipe);
   else if (e.key === 'Escape' && document.querySelector('.popover:not([hidden])')) closePopovers();
-  else if (e.key === 'Escape' && ui.chrome.classList.contains('drawer-open') && !ui.settings.open) toggleDrawer(false);
+  else if (e.key === 'Escape' && settingsOpen()) closeSettings();
+  else if (e.key === 'Escape' && ui.chrome.classList.contains('drawer-open')) toggleDrawer(false);
 });
 
 document.addEventListener('visibilitychange', () => {
