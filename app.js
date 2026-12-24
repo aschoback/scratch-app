@@ -469,7 +469,7 @@ ui.doc.addEventListener('click', e => {
   const drawer = $('#drawer'), scrim = ui.scrim;
   let x0, y0, t0, mode = null, decided = false, width = 0, dx = 0;
   const isOpen = () => ui.chrome.classList.contains('drawer-open');
-  const blocked = el => el.closest?.('.milkdown-image-inline, .milkdown-image-block, table, .milkdown-slash-menu, .milkdown-toolbar, input, dialog, .popover, #list-pill');
+  const blocked = el => el.closest?.('#tagbar, .item-tags, .milkdown-image-inline, .milkdown-image-block, table, .milkdown-slash-menu, .milkdown-toolbar, input, dialog, .popover, #list-pill');
   document.addEventListener('touchstart', e => {
     mode = null; decided = false;
     if (e.touches.length !== 1 || !matchMedia('(max-width: 900px)').matches) return;

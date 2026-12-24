@@ -186,6 +186,13 @@ body.drawer-open #drawer { transform: none; }
 .item-body { position: relative; z-index: 1; padding: 10px 12px; background: var(--panel); border-radius: 8px; transition: width .2s ease, background .15s; overflow: hidden; }
 @media (hover: hover) { .item:hover .item-body { background: color-mix(in srgb, var(--fg) 5%, var(--panel)); } }
 .item.active .item-body { background: color-mix(in srgb, var(--fg) 8%, var(--panel)); }
+/* Held (or "⋯"): a focused view of just this draft, for pinning or deleting. */
+.item.open .item-body { background: color-mix(in srgb, var(--fg) 12%, var(--panel)); }
+.item.open .item-tags { display: none; }
+.item.open { min-height: 56px; display: flex; align-items: center; }
+.item.open .item-body { padding-block: 17px; }
+#list:has(.item.open) > :not(.open) { opacity: .35; transition: opacity .2s; }
+#list > * { transition: opacity .2s; }
 /* Press-and-hold on a draft shows its buttons, so no text selection or iOS preview menu there. */
 body.touch .item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .item-actions {
@@ -364,9 +371,12 @@ dialog .primary { font-size: 12px; }
 #tagbar {
   max-width: 720px; margin: 0 auto;
   padding: max(88px, calc(env(safe-area-inset-top) + 72px)) 72px 0;
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 6px;
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch;
   transition: opacity .35s ease;
 }
+#tagbar::-webkit-scrollbar, .item-tags::-webkit-scrollbar { display: none; }
+#tagbar > *, .item-tags > * { flex: none; }
 @media (max-width: 640px) { #tagbar { padding: calc(env(safe-area-inset-top) + 64px) 22px 0; } }
 body.typing #tagbar:not(:focus-within) { opacity: 0; }
 .chip {
@@ -389,7 +399,7 @@ body.typing #tagbar:not(:focus-within) { opacity: 0; }
   outline: none;
 }
 @media (hover: hover) { .chip-input { font-size: 12px; } }
-.item-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.item-tags { display: flex; flex-wrap: nowrap; gap: 4px; margin-top: 6px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .item-tags .chip.date, #tagbar .chip.date { box-shadow: none; background: color-mix(in srgb, var(--fg) 7%, transparent); color: var(--muted); cursor: default; }
 .pin-divider { height: 1px; margin: 6px 12px; background: var(--line); list-style: none; }
 .item-tags .chip { height: 18px; padding: 0 7px; font-size: 10px; }
