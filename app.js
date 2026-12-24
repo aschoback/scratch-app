@@ -604,6 +604,7 @@ async function renderList() {
   if (tagFilter) all = all.filter(d => tagsOf(fmOf(d)).includes(tagFilter));
   all.sort((a, b) => isPinned(fmOf(b)) - isPinned(fmOf(a))); // pinned first, otherwise newest first (stable)
   ui.list.innerHTML = '';
+  let prevPinned = false;
   for (const d of all) {
     const li = document.createElement('li');
     li.className = 'item' + (current && d.id === current.id ? ' active' : '');
@@ -612,19 +613,20 @@ async function renderList() {
     const t = document.createElement('div');
     t.className = 'item-title';
     t.append(Object.assign(document.createElement('span'), { textContent: titleOf(current && d.id === current.id ? current.body : d.body) }));
-    const meta = document.createElement('div');
-    meta.className = 'item-meta';
-    meta.textContent = relTime(d.updated) + (d.dirty && gh ? ' · not synced' : '');
     const pinned = isPinned(fmOf(d));
     if (pinned) { li.classList.add('pinned'); t.insertAdjacentHTML('afterbegin', icon('pin', 'item-pin')); }
-    body.append(t, meta);
-    const dTags = tagsOf(fmOf(d));
-    if (dTags.length) {
-      const row = document.createElement('div');
-      row.className = 'item-tags';
-      dTags.forEach(tg => row.append(chip(tg)));
-      body.append(row);
-    }
+    // When it was last changed, as a neutral chip leading the row of tags.
+    const row = document.createElement('div');
+    row.className = 'item-tags';
+    const when = document.createElement('span');
+    when.className = 'chip plain date';
+    when.textContent = relTime(d.updated) + (d.dirty && gh ? ' · not synced' : '');
+    row.append(when);
+    tagsOf(fmOf(d)).forEach(tg => row.append(chip(tg)));
+    body.append(t, row);
+    // A line between the pinned drafts and the rest.
+    if (!pinned && prevPinned) ui.list.append(Object.assign(document.createElement('li'), { className: 'pin-divider', role: 'separator' }));
+    prevPinned = pinned;
     li.append(body);
     li.onclick = async () => {
       if (li.dataset.swiped) { delete li.dataset.swiped; return; }

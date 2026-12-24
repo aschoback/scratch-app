@@ -388,7 +388,9 @@ body.typing #tagbar:not(:focus-within) { opacity: 0; }
   outline: none;
 }
 @media (hover: hover) { .chip-input { font-size: 12px; } }
-.item-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.item-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.item-tags .chip.date, #tagbar .chip.date { box-shadow: none; background: color-mix(in srgb, var(--fg) 7%, transparent); color: var(--muted); cursor: default; }
+.pin-divider { height: 1px; margin: 6px 12px; background: var(--line); list-style: none; }
 .item-tags .chip { height: 18px; padding: 0 7px; font-size: 10px; }
 
 /* The drag handle is mouse-only; on touch screens the "/" menu does its job. */
@@ -487,4 +489,3 @@ body[data-font="antislop"] { --label-nudge: .22em; }
 #editor .milkdown .ProseMirror p:has(> .milkdown-image-inline ~ .milkdown-image-inline):hover::after { color: var(--fg); border-color: var(--muted); }
 
 /* Date the draft was started, first in the row of tags. */
-#tagbar .chip.date { box-shadow: none; background: color-mix(in srgb, var(--fg) 6%, transparent); cursor: default; }
