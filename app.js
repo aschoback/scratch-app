@@ -33,16 +33,54 @@ function loadGitHub() {
 // mono = Paper Mono, serif = EB Garamond
 const FONT_KEY = 'scratch-app:font';
 const FONTS = ['mono', 'serif'];
-function setFont(name, { animate = false } = {}) {
+// Changing font: the words soften and fade, the new font (loaded first, so it never flashes in late)
+// comes into focus, and the line you were reading stays where it was.
+const FONT_FACE = { mono: '16px "Paper Mono"', serif: '16px "EB Garamond"' };
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+let fontSwap = 0;
+async function setFont(name, { animate = false } = {}) {
   if (!FONTS.includes(name)) name = 'mono';
-  if (animate && document.body.dataset.font !== name) {
-    document.body.classList.remove('font-switch'); void document.body.offsetWidth; document.body.classList.add('font-switch');
-    clearTimeout(setFont.t); setFont.t = setTimeout(() => document.body.classList.remove('font-switch'), 400);
-  }
-  document.body.dataset.font = name;
+  const body = document.body;
   localStorage.setItem(FONT_KEY, name);
   document.querySelectorAll('.font-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.font === name)));
+  syncChoices(animate);
+  const swap = ++fontSwap;
+  if (!animate || body.dataset.font === name || reducedMotion()) { body.classList.remove('font-out', 'font-in'); body.dataset.font = name; return; }
+  body.classList.remove('font-in');
+  body.classList.add('font-out');
+  await Promise.all([document.fonts.load(FONT_FACE[name]).catch(() => {}), new Promise(r => setTimeout(r, 200))]);
+  if (swap !== fontSwap) return; // you picked again meanwhile
+  const anchor = readingAnchor();
+  body.dataset.font = name;
+  if (anchor) scrollBy(0, anchor.el.getBoundingClientRect().top - anchor.top);
+  body.classList.remove('font-out');
+  body.classList.add('font-in');
+  setTimeout(() => { if (swap === fontSwap) body.classList.remove('font-in'); }, 600);
 }
+// The first block of the draft that's showing near the top of the screen.
+function readingAnchor() {
+  if (scrollY < 20) return null;
+  const root = document.querySelector('#doc .ProseMirror');
+  for (const el of root?.children || []) {
+    const top = el.getBoundingClientRect().top;
+    if (el.getBoundingClientRect().bottom > 80) return { el, top };
+  }
+  return null;
+}
+// Two-way choices (font, spacing): the highlight slides to the one you pick.
+function syncChoices(animate = false) {
+  document.querySelectorAll('.choice').forEach(group => {
+    let thumb = group.querySelector(':scope > .choice-thumb');
+    if (!thumb) { thumb = Object.assign(document.createElement('span'), { className: 'choice-thumb' }); thumb.setAttribute('aria-hidden', 'true'); group.prepend(thumb); }
+    const on = group.querySelector('[aria-pressed="true"]');
+    if (!on || !on.offsetWidth) return; // not on screen (a closed dialog); placed when it opens
+    if (!animate) thumb.style.transition = 'none';
+    Object.assign(thumb.style, { width: on.offsetWidth + 'px', height: on.offsetHeight + 'px', transform: `translate(${on.offsetLeft}px, ${on.offsetTop}px)`, opacity: '1' });
+    if (!animate) { void thumb.offsetWidth; thumb.style.transition = ''; }
+  });
+}
+addEventListener('resize', () => syncChoices());
+document.fonts?.ready.then(() => syncChoices());
 localStorage.removeItem('scratch-app:slop');
 setFont(localStorage.getItem(FONT_KEY));
 document.querySelectorAll('.font-btn').forEach(b => { b.onclick = () => setFont(b.dataset.font, { animate: true }); });
@@ -52,6 +90,7 @@ function setSpacing(name) {
   document.body.dataset.space = name;
   localStorage.setItem('scratch-app:space', name);
   document.querySelectorAll('.space-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.space === name)));
+  syncChoices(true);
 }
 setSpacing(localStorage.getItem('scratch-app:space'));
 document.querySelectorAll('.space-btn').forEach(b => { b.onclick = () => setSpacing(b.dataset.space); });
@@ -1303,6 +1342,7 @@ function openSettings() {
   ui.formMsg.textContent = '';
   showConnection(!gh);
   ui.settings.showModal();
+  syncChoices();
 }
 // Connected: the repo and Sync now, with Change/Disconnect. Not connected, or changing: the form.
 function showConnection(editing) {

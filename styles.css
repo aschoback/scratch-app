@@ -570,8 +570,20 @@ dialog #connected-actions { justify-content: space-between; margin-left: -8px; }
 /* Opening a draft: it settles in instead of popping into place. */
 #doc.entering .ProseMirror { animation: doc-in .45s var(--ease-out); }
 @keyframes doc-in { from { opacity: 0; transform: translateY(8px); } }
-/* Changing the writing font cross-fades. */
-body.font-switch #editor .ProseMirror { animation: fade-in .35s ease; }
+/* Changing the writing font: the old words soften away, the new ones come into focus. */
+body.font-out :is(#editor .ProseMirror, .item-title > span) { animation: font-out .2s ease-in forwards; }
+body.font-in :is(#editor .ProseMirror, .item-title > span) { animation: font-in .55s var(--ease-out); }
+@keyframes font-out { to { opacity: 0; filter: blur(3px); transform: translateY(-2px); } }
+@keyframes font-in { from { opacity: 0; filter: blur(3px); transform: translateY(3px); } }
+/* The highlight under the chosen font (or spacing) slides across. */
+.choice { position: relative; }
+.choice > .text-btn { position: relative; z-index: 1; }
+.choice-thumb {
+  position: absolute; top: 0; left: 0; z-index: 0; opacity: 0; pointer-events: none;
+  border-radius: 6px; background: color-mix(in srgb, var(--fg) 7%, transparent);
+  transition: transform .45s var(--ease-spring), width .45s var(--ease-spring), height .45s var(--ease-spring), opacity .2s;
+}
+.choice:has(> .choice-thumb[style*="opacity: 1"]) > .text-btn[aria-pressed="true"] { background: none; }
 
 /* The drawer's drafts drift in, one after another, as it opens. */
 body.drawer-open #list.arriving > * { animation: row-in .5s var(--ease-out) backwards; animation-delay: calc(min(var(--i, 0), 10) * 22ms + 60ms); }
