@@ -162,9 +162,9 @@ body.drawer-open #drawer { transform: none; }
 }
 @media (hover: hover) { .icon-action:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); color: var(--fg); } }
 .icon-action svg { width: 19px; height: 19px; stroke-width: 1.8; }
-#new-btn { color: var(--fg); }
+#new-btn { color: var(--fg); width: 36px; padding: 0; } /* a perfect circle */
 #new-btn svg { width: 22px; height: 22px; stroke-width: 2.1; }
-@media (hover: hover) { #new-btn:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, transparent); } }
+@media (hover: hover) { #new-btn:hover { color: var(--fg); } }
 #drawer .brand { font-size: 12.5px; }
 #list { list-style: none; margin: 0; padding: 4px 8px; overflow-y: auto; flex: 1; }
 .item { position: relative; border-radius: 8px; cursor: pointer; overflow: hidden; }
@@ -207,7 +207,7 @@ body.touch .item { -webkit-touch-callout: none; -webkit-user-select: none; user-
 #streak.lit svg { color: #e0894a; }
 /* With a mouse: a "⋯" on hover (or right-click) opens the row like a swipe. */
 .item-more {
-  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  position: absolute; right: 6px; top: 6px; z-index: 2; /* on the title's line, clear of the chips */
   width: 28px; height: 28px; border: 0; border-radius: 50%; padding: 0;
   display: grid; place-items: center; background: none; color: var(--muted);
   opacity: 0; transition: opacity .15s;
