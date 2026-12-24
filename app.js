@@ -53,6 +53,10 @@ document.querySelectorAll('.font-btn').forEach(b => { b.onclick = () => setFont(
 let crepe = null;
 let current = null;        // draft record being edited
 let saveTimer = null, syncTimer = null, syncing = false, syncAgain = false;
+// Wait this long after your last keystroke before committing to GitHub, so a writing session
+// becomes a few commits rather than dozens. Leaving the app (or switching away) still syncs at once.
+const PUSH_AFTER = 45_000;
+let lastEdit = 0;
 let lastError = '';
 let lastErrorDetail = ''; // why a sync failed, shown on hover only
 
@@ -496,7 +500,8 @@ function onEdit(md) {
   updateWords(md);
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flushSave, 300);
-  scheduleSync(4000);
+  lastEdit = Date.now();
+  scheduleSync(PUSH_AFTER); // saved on the device at once; sent to GitHub once you pause
   setStatus();
 }
 
@@ -889,12 +894,12 @@ function setStatus(text) {
   else if (lastError) { label = lastError; state = 'error'; }
   else if (!gh) { label = 'Local'; state = 'local'; }
   else if (!navigator.onLine) { label = 'Offline'; state = 'pending'; }
-  else if (current?.dirty) { label = 'Saving…'; state = 'pending'; }
+  else if (current?.dirty) { label = 'Saved'; state = 'pending'; } // on this device; GitHub follows when you pause
   else { label = 'Live'; state = 'ok'; }
   ui.status.dataset.state = state;
   ui.status.querySelector('.label').textContent = label;
   ui.status.title = { local: 'Saved on this device only. Connect GitHub in Settings to sync.',
-    ok: `Synced with ${gh ? gh.owner + '/' + gh.repo : 'GitHub'}`, pending: 'Changes will sync when possible',
+    ok: `Synced with ${gh ? gh.owner + '/' + gh.repo : 'GitHub'}`, pending: 'Saved on this device. Syncs to GitHub when you pause or leave the app.',
     error: lastError === 'Sync failed' ? lastErrorDetail : '' }[state] || '';
   ui.syncLabel.textContent = gh ? `${gh.owner}/${gh.repo}` : 'Not connected';
 }
@@ -1032,7 +1037,8 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('online', () => { setStatus(); scheduleSync(200); });
 addEventListener('offline', () => setStatus());
-setInterval(() => { if (document.visibilityState === 'visible') scheduleSync(0); }, 60_000);
+// Check for edits made elsewhere every minute, but not while you're mid-sentence (it would commit too).
+setInterval(() => { if (document.visibilityState === 'visible' && Date.now() - lastEdit > PUSH_AFTER) scheduleSync(0); }, 60_000);
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
