@@ -120,7 +120,42 @@ function addStyleItems(builder) {
   items.splice(1, 0,
     style('bold', 'Bold', letterIcon('B', 'font-weight="700"'), 'ToggleStrong'),
     style('italic', 'Italic', letterIcon('I', 'font-style="italic"'), 'ToggleEmphasis'));
+  builder.getGroup('advanced').group.items.splice(1, 0, {
+    key: 'carousel', label: 'Carousel', icon: carouselIcon,
+    onRun: ctx => { ctx.get('commands').call('ClearTextInCurrentBlock'); pickCarousel(); },
+  });
 }
+
+// ---------- Image carousels ----------
+// Two or more images on one line show as a swipeable carousel (see styles.css). In the Markdown
+// that is simply `![](a) ![](b) ![](c)` on one line, so it also reads fine on GitHub.
+const carouselIcon = `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M7 5h10a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm1 2v10h8V7H8ZM2 7h2v10H2V7Zm18 0h2v10h-2V7Z"/></svg>`;
+const carouselInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+document.body.append(carouselInput);
+function pickCarousel() {
+  carouselInput.value = '';
+  carouselInput.click();
+}
+carouselInput.addEventListener('change', async () => {
+  const files = [...carouselInput.files];
+  if (!files.length || !crepe) return;
+  const srcs = [];
+  for (const f of files) srcs.push(await uploadImage(f)); // one at a time, so GitHub writes don't collide
+  const view = editorView();
+  const { schema } = view.state;
+  const node = srcs.length === 1
+    ? schema.nodes['image-block'].create({ src: srcs[0] })
+    : schema.nodes.paragraph.create(null, srcs.flatMap((src, i) =>
+        [...(i ? [schema.text(' ')] : []), schema.nodes.image.create({ src, alt: '' })]));
+  const { $from } = view.state.selection;
+  const block = $from.depth ? $from.before($from.depth) : 0;
+  const tr = $from.parent.content.size === 0 && $from.depth
+    ? view.state.tr.replaceWith(block, $from.after($from.depth), node)  // fill the empty line
+    : view.state.tr.insert($from.after($from.depth), node);              // or go below it
+  view.dispatch(tr.scrollIntoView());
+  view.focus();
+  setStatus();
+});
 
 // Google Docs style: "[] " (or "[x] ") at the start of a line starts a checklist.
 function checklistShortcut(view, from, to, text) {
@@ -369,24 +404,36 @@ async function renderList() {
   for (const d of all) {
     const li = document.createElement('li');
     li.className = 'item' + (current && d.id === current.id ? ' active' : '');
+    const body = document.createElement('div');
+    body.className = 'item-body';
     const t = document.createElement('div');
     t.className = 'item-title';
     t.textContent = titleOf(current && d.id === current.id ? current.body : d.body);
     const meta = document.createElement('div');
     meta.className = 'item-meta';
     meta.textContent = relTime(d.updated) + (d.dirty && gh ? ' · not synced' : '');
-    li.append(t, meta);
+    body.append(t, meta);
     const dTags = tagsOf(fmOf(d));
     if (dTags.length) {
       const row = document.createElement('div');
       row.className = 'item-tags';
       dTags.forEach(tg => row.append(chip(tg)));
-      li.append(row);
+      body.append(row);
     }
+    li.append(body);
     li.onclick = async () => {
+      if (li.dataset.swiped) { delete li.dataset.swiped; return; }
+      if (li.classList.contains('open')) { closeSwipe(li); return; }
       if (!current || d.id !== current.id) await openDraft(await drafts.get(d.id));
       if (matchMedia('(max-width: 900px)').matches) toggleDrawer(false);
     };
+    if (touch) {
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'item-delete'; del.textContent = 'Delete';
+      del.onclick = e => { e.stopPropagation(); removeDraft(d.id); };
+      li.prepend(del);
+      swipeable(li, () => removeDraft(d.id));
+    }
     ui.list.append(li);
   }
 }
@@ -418,6 +465,98 @@ async function deleteCurrent() {
   const next = (await sortedDrafts())[0];
   await openDraft(next || await freshDraft());
   scheduleSync(500);
+}
+
+// ---------- Swipe a draft left to delete it (touch screens) ----------
+const ACTION = 88; // width of the Delete button
+function closeSwipe(li) {
+  li.classList.remove('open', 'armed');
+  li.querySelector('.item-body').style.width = '';
+  setTimeout(() => { if (!li.classList.contains('open')) li.classList.remove('swiping'); }, 220);
+}
+function swipeable(li, onDelete) {
+  const body = li.querySelector('.item-body');
+  let x0 = 0, y0 = 0, dx = 0, tracking = false, horizontal = null;
+  li.addEventListener('touchstart', e => {
+    const t = e.touches[0];
+    x0 = t.clientX; y0 = t.clientY; dx = 0; tracking = true; horizontal = null;
+    body.style.transition = 'none';
+  }, { passive: true });
+  li.addEventListener('touchmove', e => {
+    if (!tracking) return;
+    const t = e.touches[0], mx = t.clientX - x0, my = t.clientY - y0;
+    if (horizontal === null) {
+      if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+      horizontal = Math.abs(mx) > Math.abs(my);
+      if (!horizontal) { tracking = false; body.style.transition = ''; return; }
+      ui.list.querySelectorAll('.item.open').forEach(o => { if (o !== li) closeSwipe(o); });
+      li.classList.add('swiping');
+    }
+    dx = Math.min(0, mx - (li.classList.contains('open') ? ACTION : 0));
+    body.style.width = `calc(100% - ${-dx}px)`; // the row narrows from the right, so the title stays visible
+    li.classList.toggle('armed', dx < -li.offsetWidth * 0.6);
+  }, { passive: true });
+  const end = () => {
+    if (!tracking) return;
+    tracking = false;
+    body.style.transition = '';
+    if (!horizontal) return;
+    li.dataset.swiped = '1'; // this touch was a swipe, not a tap
+    setTimeout(() => delete li.dataset.swiped, 400);
+    if (dx < -li.offsetWidth * 0.6) {
+      body.style.width = '0px';
+      setTimeout(onDelete, 180);
+    } else if (dx < -ACTION / 2) {
+      li.classList.add('open');
+      body.style.width = `calc(100% - ${ACTION}px)`;
+    } else closeSwipe(li);
+  };
+  li.addEventListener('touchend', end);
+  li.addEventListener('touchcancel', end);
+}
+
+// Deletes a draft, with a few seconds to undo before it's removed from GitHub too.
+let undoTimer = null;
+async function removeDraft(id) {
+  const isCurrent = current && current.id === id;
+  if (isCurrent) await flushSave();
+  const rec = await drafts.get(id);
+  if (!rec) return;
+  await drafts.put({ ...rec, deleted: true });
+  if (isCurrent) {
+    current = null;
+    const next = (await sortedDrafts())[0];
+    await openDraft(next || await freshDraft(), { save: false });
+  }
+  renderList();
+  clearTimeout(syncTimer); // hold the sync until the undo window has passed
+  showToast(`Deleted “${titleOf(rec.body)}”`, 'Undo', async () => {
+    await drafts.put({ ...rec, deleted: false, dirty: rec.dirty || !!rec.path, updated: rec.updated });
+    renderList();
+    scheduleSync(500);
+  });
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(() => scheduleSync(0), 5200);
+}
+
+let toastTimer = null;
+function showToast(text, action, onAction) {
+  let el = $('#toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'toast'; el.setAttribute('role', 'status');
+    document.body.append(el);
+  }
+  el.innerHTML = '';
+  const label = document.createElement('span');
+  label.textContent = text;
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.textContent = action;
+  btn.onclick = () => { clearTimeout(toastTimer); clearTimeout(undoTimer); el.classList.remove('show'); onAction(); };
+  el.append(label, btn);
+  requestAnimationFrame(() => el.classList.add('show'));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 5000);
 }
 
 async function freshDraft() { const r = newDraft(); await drafts.put(r); return r; }
