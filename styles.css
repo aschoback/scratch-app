@@ -14,7 +14,7 @@
   --drawer: 300px;
   /* Motion: one family of curves, so everything moves alike. */
   --ease-out: cubic-bezier(.22, 1, .36, 1);       /* quick start, soft landing */
-  --ease-spring: cubic-bezier(.34, 1.45, .64, 1); /* a touch of overshoot */
+  --ease-spring: cubic-bezier(.34, 1.22, .64, 1); /* the slightest overshoot */
   --ease-in-out: cubic-bezier(.65, 0, .35, 1);
   color-scheme: light dark;
 }
@@ -99,6 +99,9 @@ body[data-font="serif"] #editor .milkdown .ProseMirror p { font-size: 22px; line
   body[data-font="serif"] #editor .milkdown .ProseMirror p { font-size: 20px; }
 }
 body[data-font="serif"] .item-title { font-size: 17px; }
+/* Same row height in every font, so switching fonts doesn't make the list jump. */
+.item-title { height: 22px; }
+.item-title > span { line-height: 22px; }
 /* Monospace runs wide, so it gets a slightly smaller size than the serif. */
 body[data-font="mono"] #editor .milkdown .ProseMirror,
 body[data-font="mono"] #editor .milkdown .ProseMirror p { font-size: 17px; line-height: 1.75; }
@@ -113,7 +116,7 @@ body[data-font="mono"] #editor .milkdown .ProseMirror p { font-size: 17px; line-
 
 /* ---------- Floating chrome ---------- */
 .chrome { position: fixed; z-index: 20; transition: opacity .35s var(--ease-out), transform .45s var(--ease-out), left .42s var(--ease-out); }
-body.typing .chrome { opacity: 0; pointer-events: none; transform: translateY(-8px); }
+body.typing .chrome { opacity: 0; pointer-events: none; transform: translateY(-5px); }
 body.drawer-open .chrome { opacity: 1; pointer-events: auto; transform: none; }
 
 .icon-btn {
@@ -177,7 +180,7 @@ body.drawer-open #drawer { transform: none; }
 #drawer .brand { font-size: 12.5px; }
 #list { list-style: none; margin: 0; padding: 4px 8px; overflow-y: auto; flex: 1; }
 .item { position: relative; border-radius: 8px; cursor: pointer; overflow: hidden; }
-.item-body { position: relative; z-index: 1; padding: 10px 12px; background: var(--panel); border-radius: 8px; transition: width .38s var(--ease-spring), background .2s ease; overflow: hidden; }
+.item-body { position: relative; z-index: 1; padding: 10px 12px; background: var(--panel); border-radius: 8px; transition: width .34s var(--ease-out), background .2s ease; overflow: hidden; }
 @media (hover: hover) { .item:hover .item-body { background: color-mix(in srgb, var(--fg) 5%, var(--panel)); } }
 .item.active .item-body { background: color-mix(in srgb, var(--fg) 8%, var(--panel)); }
 /* Swiped (or "⋯"): a focused view of just this draft, for pinning or deleting. */
@@ -204,11 +207,12 @@ body.touch .item { -webkit-touch-callout: none; -webkit-user-select: none; user-
   background: color-mix(in srgb, var(--fg) 7%, transparent); color: var(--muted);
 }
 /* The pin and trash grow in as the row settles open, one after the other. */
-.item:not(.open) .item-act { transform: scale(.6); opacity: 0; }
-.item.swiping:not(.open) .item-act { transform: scale(.8); opacity: .7; }
-.item.open .item-act:nth-child(2) { transition-delay: 0s, 0s, .03s, .03s; }
-.item.open .item-act:nth-child(3) { transition-delay: 0s, 0s, .06s, .06s; }
-.item.open .item-act:nth-child(4) { transition-delay: 0s, 0s, .09s, .09s; }
+/* Each button fades up as the row slides off it (--s: how far the row has moved, --j: 0 for the rightmost). */
+.item-act {
+  --show: clamp(0, calc((var(--s, 0) - var(--j, 0) * 42 - 6) / 36), 1);
+  opacity: var(--show); transform: scale(calc(.88 + .12 * var(--show)));
+}
+.item.dragging .item-act { transition-duration: .15s, .15s, 0s, 0s; }
 @media (hover: hover) { .item-act:hover { color: var(--fg); } }
 .item-act.on { color: var(--fg); background: color-mix(in srgb, var(--fg) 16%, transparent); }
 .item-act.danger { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
@@ -233,7 +237,7 @@ body.touch .item { -webkit-touch-callout: none; -webkit-user-select: none; user-
 @media (hover: hover) { .item-act { width: 34px; height: 34px; } }
 #toast {
   position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 20px); z-index: 40;
-  transform: translate(-50%, 16px) scale(.96); opacity: 0; pointer-events: none; transition: opacity .25s ease, transform .45s var(--ease-spring);
+  transform: translate(-50%, 10px) scale(.98); opacity: 0; pointer-events: none; transition: opacity .25s ease, transform .45s var(--ease-spring);
   display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px);
   padding: 10px 10px 10px 16px; border-radius: 10px;
   background: var(--fg); color: var(--bg); font: 12px var(--ui);
@@ -256,7 +260,7 @@ body.touch .item { -webkit-touch-callout: none; -webkit-user-select: none; user-
 /* ---------- Settings: inside the sidebar ---------- */
 #drawer { overflow: hidden; }
 #drawer > :is(header, #list, footer) { transition: transform .5s var(--ease-out), opacity .3s ease; }
-#drawer.settings-open > :is(header, #list, footer, #tag-filter) { transform: translateY(-48px); opacity: 0; pointer-events: none; }
+#drawer.settings-open > :is(header, #list, footer, #tag-filter) { transform: translateY(-28px); opacity: 0; pointer-events: none; }
 #settings {
   position: absolute; inset: 0; z-index: 5; overflow-y: auto; overscroll-behavior: contain;
   background: var(--panel); color: var(--fg);
@@ -266,13 +270,13 @@ body.touch .item { -webkit-touch-callout: none; -webkit-user-select: none; user-
 }
 #drawer.settings-open #settings { transform: none; visibility: visible; transition: transform .55s var(--ease-out), visibility 0s; }
 /* ...and its rows settle in one after another. */
-#drawer.settings-open #settings-form > * { animation: rise-in .5s var(--ease-out) backwards; animation-delay: calc(min(var(--i, 0), 12) * 28ms + 120ms); }
+#drawer.settings-open #settings-form .rise { animation: rise-in .45s var(--ease-out) backwards; animation-delay: calc(min(var(--i, 0), 12) * 26ms + 110ms); }
 .settings-head { display: flex; align-items: center; justify-content: space-between; margin: -8px -8px 4px 0; }
 .settings-title { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
 #gh-fields:not([hidden]), #connected-actions:not([hidden]) { animation: rise-in .3s var(--ease-out); }
-@keyframes rise-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes rise-in { from { opacity: 0; transform: translateY(5px); } }
 #settings form { padding: 22px 20px 28px; display: grid; gap: 12px; }
 #settings h2 { font-weight: 500; margin: 0; font-size: 14px; }
 #settings label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
@@ -361,7 +365,7 @@ body.touch .item { -webkit-touch-callout: none; -webkit-user-select: none; user-
 /* Menus grow out from where they're anchored. */
 #editor .milkdown .milkdown-slash-menu[data-show="true"] { animation: menu-in .24s var(--ease-out); transform-origin: top left; }
 #editor .milkdown .milkdown-toolbar[data-show="true"] { animation: menu-in .2s var(--ease-out); transform-origin: bottom center; }
-@keyframes menu-in { from { opacity: 0; transform: translateY(4px) scale(.97); } }
+@keyframes menu-in { from { opacity: 0; transform: translateY(3px) scale(.985); } }
 #editor .milkdown .milkdown-slash-menu .menu-groups .menu-group li { transition: background .12s ease; }
 
 /* Link preview and link edit boxes */
@@ -396,7 +400,7 @@ body.touch .item { -webkit-touch-callout: none; -webkit-user-select: none; user-
 }
 /* Ticking a box: it pops, and the strike fades in through the text. */
 #editor .milkdown .milkdown-list-item-block .label.tick { animation: tick .42s var(--ease-spring); }
-@keyframes tick { 0% { transform: scale(.7); } 55% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes tick { 0% { transform: scale(.82); } 55% { transform: scale(1.08); } 100% { transform: scale(1); } }
 
 /* ---------- Tags ---------- */
 #tagbar {
@@ -419,8 +423,8 @@ body.touch .item { -webkit-touch-callout: none; -webkit-user-select: none; user-
   transition: transform .2s var(--ease-spring), opacity .2s ease;
 }
 .chip.pop-in { animation: chip-in .4s var(--ease-spring); }
-@keyframes chip-in { from { opacity: 0; transform: scale(.6); } }
-.chip.leaving { transform: scale(.6); opacity: 0; }
+@keyframes chip-in { from { opacity: 0; transform: scale(.8); } }
+.chip.leaving { transform: scale(.8); opacity: 0; }
 .chip-input { animation: chip-in .3s var(--ease-out); }
 @media (prefers-color-scheme: dark) { .chip { background: hsl(var(--h) 40% 60% / .18); color: hsl(var(--h) 45% 78%); } }
 .chip-x { border: 0; background: none; color: inherit; opacity: .55; padding: 0 0 0 4px; font-size: 14px; line-height: 1; }
@@ -489,8 +493,8 @@ body.touch #editor .milkdown .milkdown-slash-menu .tab-group ul li { padding: 8p
 .popover.closing { animation: pop-out .14s ease-in forwards; }
 #tag-filter { transform-origin: top center; }
 .popover[hidden] { display: none; }
-@keyframes pop { from { opacity: 0; transform: translateY(-6px) scale(.94); } }
-@keyframes pop-out { to { opacity: 0; transform: translateY(-4px) scale(.96); } }
+@keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(.97); } }
+@keyframes pop-out { to { opacity: 0; transform: translateY(-3px) scale(.98); } }
 .popover button { transition: background .12s ease; }
 .popover button {
   display: flex; align-items: center; gap: 10px; width: 100%;
@@ -536,7 +540,7 @@ body[data-font="serif"] { --label-nudge: .36em; }
 #list-pill:active { background: color-mix(in srgb, var(--fg) 6%, var(--bg)); }
 #list-pill[hidden] { display: none; }
 #list-pill:not([hidden]) { animation: pill-in .32s var(--ease-spring); }
-@keyframes pill-in { from { opacity: 0; transform: translateX(-50%) translateY(-6px) scale(.9); } }
+@keyframes pill-in { from { opacity: 0; transform: translateX(-50%) translateY(-4px) scale(.95); } }
 #list-pill svg { width: 18px; height: 18px; }
 
 /* Carousel: a "+" tile at the end adds more pictures. */
@@ -569,37 +573,40 @@ body[data-space="spaced"] #editor .milkdown .ProseMirror > p:has(+ :is(ul, ol)) 
   transition-duration: .15s, .15s, .2s, .35s;
   transition-timing-function: ease, ease, ease, var(--ease-spring);
 }
-:is(.icon-btn, .icon-action, .item-act, .item-more, .primary, .text-btn, .chip.add):active { transform: scale(.9); transition-duration: .15s, .15s, .2s, .08s; }
+.item-act { transition-duration: .15s, .15s, .3s, .34s; transition-timing-function: ease, ease, ease, var(--ease-out); }
+:is(.icon-btn, .icon-action, .item-act, .item-more, .primary, .text-btn, .chip.add):active { transform: scale(.94); transition-duration: .15s, .15s, .2s, .08s; }
 :is(.popover button, #toast button):active { transform: scale(.97); transition-duration: .15s, .15s, .2s, .08s; }
-#list-pill:active { transform: translateX(-50%) scale(.94); transition-duration: .15s, .15s, .2s, .08s; }
+#list-pill:active { transform: translateX(-50%) scale(.96); transition-duration: .15s, .15s, .2s, .08s; }
 
 /* Opening a draft: it settles in instead of popping into place. */
 #doc.entering .ProseMirror { animation: doc-in .45s var(--ease-out); }
-@keyframes doc-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes doc-in { from { opacity: 0; transform: translateY(5px); } }
 /* Changing the writing font: the old words drift down and away, the new ones drift down into place. */
-body.font-out :is(#editor .ProseMirror, .item-title > span) { animation: font-out .2s ease-in forwards; }
-body.font-in :is(#editor .ProseMirror, .item-title > span) { animation: font-in .55s var(--ease-out); }
-@keyframes font-out { to { opacity: 0; transform: translateY(6px); } }
-@keyframes font-in { from { opacity: 0; transform: translateY(-6px); } }
+/* Toward Garamond (which sits lower) the words drift down; toward Paper Mono (which sits higher), up. */
+body.font-out :is(#editor .ProseMirror, #tagbar, .item-title > span) { animation: font-out .2s ease-in forwards; }
+body.font-in :is(#editor .ProseMirror, #tagbar, .item-title > span) { animation: font-in .5s var(--ease-out); }
+body.font-up :is(#editor .ProseMirror, #tagbar, .item-title > span) { --font-dir: -1; }
+@keyframes font-out { to { opacity: 0; transform: translateY(calc(var(--font-dir, 1) * 4px)); } }
+@keyframes font-in { from { opacity: 0; transform: translateY(calc(var(--font-dir, 1) * -4px)); } }
 /* The highlight under the chosen font (or spacing) slides across. */
 .choice { position: relative; }
 .choice > .text-btn { position: relative; z-index: 1; }
 .choice-thumb {
   position: absolute; top: 0; left: 0; z-index: 0; opacity: 0; pointer-events: none;
   border-radius: 6px; background: color-mix(in srgb, var(--fg) 7%, transparent);
-  transition: transform .45s var(--ease-spring), width .45s var(--ease-spring), height .45s var(--ease-spring), opacity .2s;
+  transition: transform .34s var(--ease-out), width .34s var(--ease-out), height .34s var(--ease-out), opacity .2s;
 }
 .choice:has(> .choice-thumb[style*="opacity: 1"]) > .text-btn[aria-pressed="true"] { background: none; }
 
 /* The drawer's drafts drift in, one after another, as it opens. */
 body.drawer-open #list.arriving > * { animation: row-in .5s var(--ease-out) backwards; animation-delay: calc(min(var(--i, 0), 10) * 22ms + 60ms); }
-@keyframes row-in { from { opacity: 0; transform: translateX(-14px); } }
+@keyframes row-in { from { opacity: 0; transform: translateX(-8px); } }
 /* A draft being deleted folds away. */
-.item.leaving { transition: opacity .2s ease, transform .3s var(--ease-in-out), max-height .3s var(--ease-in-out) .08s, margin .3s; opacity: 0; transform: translateX(-24px); max-height: 0 !important; }
+.item.leaving { transition: opacity .2s ease, transform .3s var(--ease-in-out), max-height .3s var(--ease-in-out) .08s, margin .3s; opacity: 0; transform: translateX(-16px); max-height: 0 !important; }
 
 /* The streak flame flickers when today's writing lights it. */
 #streak.lit.just svg { animation: flame .7s var(--ease-spring); }
-@keyframes flame { 0% { transform: scale(.6) rotate(-8deg); } 60% { transform: scale(1.25) rotate(4deg); } 100% { transform: none; } }
+@keyframes flame { 0% { transform: scale(.75) rotate(-6deg); } 60% { transform: scale(1.12) rotate(3deg); } 100% { transform: none; } }
 
 /* Invisible switch labels over things you tap, so iPhones give a haptic tick (see haptics in app.js). */
 .tick-cover { position: absolute; inset: 0; margin: 0; padding: 0; opacity: 0; cursor: inherit; z-index: 3; -webkit-tap-highlight-color: transparent; }
@@ -624,3 +631,5 @@ body.drawer-open #list.arriving > * { animation: row-in .5s var(--ease-out) back
 #boot-fail pre { margin: 0; max-height: 120px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 10.5px; color: var(--muted); }
 #boot-fail pre:empty { display: none; }
 #boot-fail button { justify-self: start; text-transform: uppercase; letter-spacing: .06em; font-size: 12px; }
+/* The sliding highlight is positioned with a transform, so it fades in rather than rising. */
+#drawer.settings-open #settings-form .choice-thumb.rise { animation-name: fade-in; }

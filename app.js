@@ -49,6 +49,7 @@ async function setFont(name, { animate = false } = {}) {
   const swap = ++fontSwap;
   if (!animate || body.dataset.font === name || reducedMotion()) { body.classList.remove('font-out', 'font-in'); body.dataset.font = name; return; }
   body.classList.remove('font-in');
+  body.classList.toggle('font-up', name === 'mono'); // Paper Mono sits higher, so it comes up into place
   body.classList.add('font-out');
   await Promise.all([document.fonts.load(FONT_FACE[name]).catch(() => {}), new Promise(r => setTimeout(r, 200))]);
   if (swap !== fontSwap) return; // you picked again meanwhile
@@ -1008,7 +1009,8 @@ async function renderList() {
       act('download', 'Download', () => download(d.id)),
       act('pin', pinned ? 'Unpin' : 'Pin', () => togglePin(d.id), pinned ? 'on' : ''),
       act('trash', 'Delete', () => removeDraft(d.id), 'danger'));
-    actions.querySelectorAll('.item-act').forEach(tickOn);
+    const acts = [...actions.querySelectorAll('.item-act')];
+    acts.forEach((b, i) => { b.style.setProperty('--j', acts.length - 1 - i); tickOn(b); });
     li.prepend(actions);
     if (touch) swipeable(li);
     else {
@@ -1091,6 +1093,7 @@ function closeSwipe(li) {
   li.classList.remove('open', 'dragging');
   li.querySelector('.item-body').style.width = '';
   li.style.setProperty('--p', 0);
+  li.style.setProperty('--s', 0);
   setTimeout(() => { if (!li.classList.contains('open')) li.classList.remove('swiping'); }, 220);
 }
 function openRow(li) {
@@ -1099,6 +1102,7 @@ function openRow(li) {
   li.classList.add('swiping', 'open');
   li.querySelector('.item-body').style.width = `calc(100% - ${ACTION}px)`;
   li.style.setProperty('--p', 1);
+  li.style.setProperty('--s', ACTION);
 }
 // Focused view (a swiped draft): any tap just leaves it, and doesn't also open a draft or do anything
 // else, except a tap on that draft's own pin or delete button.
@@ -1137,6 +1141,7 @@ function swipeable(li) {
     // The title drops to the middle and the chips fade as the row opens, keeping pace with your finger
     // (done by the time it's a third of the way open).
     li.style.setProperty('--p', Math.min(shown / (ACTION / 3), 1).toFixed(3));
+    li.style.setProperty('--s', Math.round(shown));
   }, { passive: true });
   const end = () => {
     if (!tracking) return;
@@ -1370,7 +1375,13 @@ function openSettings() {
   if (!ui.chrome.classList.contains('drawer-open')) toggleDrawer(true, { arrive: false });
   ui.settings.inert = false;
   ui.settings.scrollTop = 0;
-  ui.settings.querySelectorAll('#settings-form > *').forEach((el, i) => el.style.setProperty('--i', i));
+  // Every visible piece rises in, row by row (buttons too, not just the rows holding them).
+  let row = 0;
+  for (const el of ui.settings.querySelectorAll('#settings-form > *')) {
+    const parts = el.matches('#gh-fields') ? [...el.children] : el.matches('.choice, .sync-row, .settings-head') ? [...el.children] : [el];
+    if (el.matches('#gh-fields')) parts.forEach(p => { p.classList.add('rise'); p.style.setProperty('--i', row++); });
+    else { parts.forEach(p => { p.classList.add('rise'); p.style.setProperty('--i', row); }); row++; }
+  }
   ui.drawer.classList.add('settings-open');
   syncChoices();
 }
