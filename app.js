@@ -81,6 +81,7 @@ async function openDraft(rec, { save = true } = {}) {
       // The drawn cursor hides the native caret and selection handles on phones.
       [Crepe.Feature.Cursor]: { virtual: !touch },
       [Crepe.Feature.ImageBlock]: { onUpload: uploadImage, proxyDomURL: displayImage },
+      [Crepe.Feature.BlockEdit]: { buildMenu: addStyleItems },
     },
   });
   crepe.on(l => l.markdownUpdated((_ctx, md) => onEdit(md)));
@@ -96,6 +97,28 @@ const editorView = () => { try { return crepe?.editor.ctx.get('editorView'); } c
 function run(name, payload) {
   if (!crepe) return;
   crepe.editor.action(ctx => ctx.get('commands').call(name, payload));
+}
+
+// "/" menu: Bold and Italic, right after "Text". They switch the style on for what you type next.
+const letterIcon = (ch, style) =>
+  `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><text x="12" y="17.5" text-anchor="middle" font-size="17" font-family="Georgia, serif" ${style}>${ch}</text></svg>`;
+function addStyleItems(builder) {
+  const items = builder.getGroup('text').group.items;
+  const style = (key, label, icon, command) => ({
+    key, label, icon,
+    onRun: ctx => {
+      // Remove the "/…" you typed to open the menu, then turn the style on.
+      const view = ctx.get('editorView');
+      const { $from } = view.state.selection;
+      const before = $from.parent.textBetween(0, $from.parentOffset, null, '\ufffc');
+      const slash = before.lastIndexOf('/');
+      if (slash >= 0) view.dispatch(view.state.tr.delete($from.start() + slash, $from.pos));
+      ctx.get('commands').call(command);
+    },
+  });
+  items.splice(1, 0,
+    style('bold', 'Bold', letterIcon('B', 'font-weight="700"'), 'ToggleStrong'),
+    style('italic', 'Italic', letterIcon('I', 'font-style="italic"'), 'ToggleEmphasis'));
 }
 
 // Google Docs style: "[] " (or "[x] ") at the start of a line starts a checklist.
