@@ -925,11 +925,22 @@ function chip(tag, { onRemove, onClick, pressed } = {}) {
   return el;
 }
 
+// ---------- Private notes ----------
+// A note tagged "priv" stays out of the drafts list and the tag filter. The lock in the sidebar
+// switches the list to show only those. This hides notes on screen; it doesn't encrypt them (the file
+// in the repo is ordinary text).
+const PRIV = 'priv';
+let privView = false; // always starts off
+const isPrivate = fm => tagsOf(fm).includes(PRIV);
+const fmNow = d => current && d.id === current.id ? current.frontmatter : d.frontmatter;
+const inView = d => isPrivate(fmNow(d)) === privView;
+// What to open when the draft on screen goes away: the newest one in the list you're looking at.
+const nextDraft = async () => (await sortedDrafts()).find(inView);
+
 async function allTags() {
   const counts = new Map();
-  for (const d of await sortedDrafts()) {
-    const fm = current && d.id === current.id ? current.frontmatter : d.frontmatter;
-    for (const t of tagsOf(fm)) counts.set(t, (counts.get(t) || 0) + 1);
+  for (const d of (await sortedDrafts()).filter(inView)) {
+    for (const t of tagsOf(fmNow(d))) if (t !== PRIV) counts.set(t, (counts.get(t) || 0) + 1);
   }
   return [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b));
 }
@@ -1162,9 +1173,13 @@ function setTagFilter(t) {
 }
 
 async function renderList() {
-  let all = await sortedDrafts();
-  const fmOf = d => current && d.id === current.id ? current.frontmatter : d.frontmatter;
+  let all = (await sortedDrafts()).filter(inView);
+  const fmOf = fmNow;
   const tags = await allTags();
+  $('#priv-btn').classList.toggle('on', privView);
+  $('#priv-btn').setAttribute('aria-pressed', String(privView));
+  $('#priv-btn').innerHTML = icon(privView ? 'unlock' : 'lock');
+  $('#view-label').hidden = !privView;
   if (tagFilter && !tags.includes(tagFilter)) tagFilter = '';
   // Tag filter: one button in the header; the tags open in a short list.
   const filterBtn = $('#filter-btn');
@@ -1307,7 +1322,8 @@ async function createDraft() {
   // Reuse the current draft if it is still empty.
   if (current && !current.body.trim()) { toggleDrawer(false); return; }
   const rec = newDraft();
-  if (tagFilter) rec.frontmatter = withTags('', [tagFilter]); // stays in the list you're looking at
+  const tagsHere = [...(privView ? [PRIV] : []), ...(tagFilter ? [tagFilter] : [])]; // stays in the list you're looking at
+  if (tagsHere.length) rec.frontmatter = withTags('', tagsHere);
   await drafts.put(rec);
   await openDraft(rec);
   toggleDrawer(false);
@@ -1381,6 +1397,31 @@ function swipeable(li) {
   li.addEventListener('touchcancel', end);
 }
 
+async function togglePrivate() {
+  if (!current) return;
+  const tags = tagsOf(current.frontmatter);
+  const was = tags.includes(PRIV);
+  setCurrentTags(was ? tags.filter(t => t !== PRIV) : [...tags, PRIV]);
+  renderTags();
+  await flushSave();
+  renderList();
+  scheduleSync(1500);
+  showToast(was ? 'Back with your other drafts' : 'Moved to Private. Find it under the lock.');
+}
+// Switch between your drafts and your private notes.
+async function setPrivView(on) {
+  if (on === privView && !(!on && current && isPrivate(current.frontmatter))) return;
+  privView = on;
+  if (tagFilter) { tagFilter = ''; localStorage.setItem('scratch-app:tag', ''); }
+  // Leaving the private list shouldn't leave a private note on screen.
+  if (!on && current && isPrivate(current.frontmatter)) {
+    const next = await nextDraft();
+    await openDraft(next || await freshDraft());
+  }
+  await renderList();
+}
+$('#priv-btn').onclick = () => setPrivView(!privView);
+
 async function togglePin(id) {
   const fm = current && current.id === id ? current.frontmatter : (await drafts.get(id))?.frontmatter;
   const next = withPinned(fm, !isPinned(fm));
@@ -1392,6 +1433,8 @@ async function togglePin(id) {
 
 // Stroke icons (paths from Lucide, ISC licence).
 const ICONS = {
+  lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  unlock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>',
   stats: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
   pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
   filter: '<path d="M3 5h18l-7 8.5V19l-4 2v-7.5L3 5z"/>',
@@ -1425,7 +1468,7 @@ async function removeDraft(id) {
   await drafts.put({ ...rec, deleted: true });
   if (isCurrent) {
     current = null;
-    const next = (await sortedDrafts())[0];
+    const next = await nextDraft();
     await openDraft(next || await freshDraft(), { save: false });
   }
   renderList();
@@ -1505,7 +1548,7 @@ async function runSync() {
     if (current) {
       const fresh = (await drafts.get(current.id)) || (current.path && await drafts.get(current.path));
       if (!fresh) {
-        const next = (await sortedDrafts())[0];
+        const next = await nextDraft();
         await openDraft(next || await freshDraft(), { save: false });
       } else if (fresh.id !== current.id || (changed.has(current.id) && !current.dirty)) {
         await openDraft(fresh, { save: false }); // pulled a newer version
@@ -1827,15 +1870,16 @@ document.addEventListener('pointerdown', e => {
 $('#filter-btn').onclick = () => togglePopover($('#filter-btn'), ui.tagFilter);
 $('#more-btn').onclick = () => {
   $('#note-menu [data-act=pin] span').textContent = isPinned(current?.frontmatter) ? 'Unpin' : 'Pin';
+  $('#note-menu [data-act=priv] span').textContent = isPrivate(current?.frontmatter) ? 'Make not private' : 'Make private';
   togglePopover($('#more-btn'), $('#note-menu'));
 };
 for (const b of document.querySelectorAll('#note-menu [data-act]'))
-  b.insertAdjacentHTML('afterbegin', icon({ pin: 'pin', copy: 'copy', download: 'download', delete: 'trash' }[b.dataset.act]));
+  b.insertAdjacentHTML('afterbegin', icon({ pin: 'pin', priv: 'lock', copy: 'copy', download: 'download', delete: 'trash' }[b.dataset.act]));
 $('#note-menu').addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if (!b || !current) return;
   closePopovers();
-  ({ pin: () => togglePin(current.id), copy: copyMarkdown, download, delete: () => removeDraft(current.id) })[b.dataset.act]();
+  ({ pin: () => togglePin(current.id), priv: togglePrivate, copy: copyMarkdown, download, delete: () => removeDraft(current.id) })[b.dataset.act]();
 });
 
 addEventListener('keydown', e => {
@@ -1852,9 +1896,14 @@ addEventListener('keydown', e => {
   else if (e.key === 'Escape' && ui.chrome.classList.contains('drawer-open')) toggleDrawer(false);
 });
 
+let awayAt = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { flushSave(); if (current?.dirty) runSync(); }
-  else scheduleSync(200); // pull edits made elsewhere (e.g. by Claude)
+  if (document.visibilityState === 'hidden') { awayAt = Date.now(); flushSave(); if (current?.dirty) runSync(); }
+  else {
+    scheduleSync(200); // pull edits made elsewhere (e.g. by Claude)
+    // Back after a minute away: private notes are put away again.
+    if (Date.now() - awayAt > 60_000 && (privView || (current && isPrivate(current.frontmatter)))) setPrivView(false);
+  }
 });
 addEventListener('online', () => { setStatus(); scheduleSync(200); });
 addEventListener('offline', () => setStatus());
@@ -1889,7 +1938,8 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   }
   const all = await sortedDrafts();
   const last = localStorage.getItem('scratch-app:last');
-  const start = all.find(d => d.id === last) || all[0] || await freshDraft();
+  // Private notes never open by themselves at launch.
+  const start = all.find(d => d.id === last && !isPrivate(d.frontmatter)) || all.find(d => !isPrivate(d.frontmatter)) || await freshDraft();
   try {
     await openDraft(start);
   } catch (err) {

@@ -224,6 +224,9 @@ body.touch .item { -webkit-touch-callout: none; -webkit-user-select: none; user-
 .item-title { display: flex; align-items: center; gap: 6px; }
 .item-title span { overflow: hidden; text-overflow: ellipsis; }
 .item-pin { width: 12px; height: 12px; flex: none; color: var(--fg); }
+#priv-btn.on { color: var(--fg); background: color-mix(in srgb, var(--fg) 9%, transparent); }
+#view-label { margin-right: auto; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); animation: fade-in .3s ease; }
+#view-label[hidden] { display: none; }
 #streak { display: inline-flex; align-items: center; gap: 5px; padding: 6px 8px; font-size: 13px; font-variant-numeric: tabular-nums; margin-right: auto; }
 #streak svg { width: 14px; height: 14px; }
 #streak.lit { color: var(--fg); }

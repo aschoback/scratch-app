@@ -91,6 +91,7 @@
   </button>
   <div id="note-menu" class="popover" role="menu" hidden>
     <button role="menuitem" data-act="pin"><span>Pin</span></button>
+    <button role="menuitem" data-act="priv"><span>Make private</span></button>
     <button role="menuitem" data-act="copy"><span>Copy as Markdown</span></button>
     <button role="menuitem" data-act="download"><span>Download .md</span></button>
     <hr>
@@ -104,6 +105,7 @@
   <div id="scrim"></div>
   <aside id="drawer" aria-label="Drafts">
     <header>
+      <span id="view-label" hidden>Private</span>
       <span class="header-actions">
         <button id="filter-btn" class="icon-action" title="Filter by tag" aria-label="Filter by tag" aria-haspopup="menu" aria-expanded="false" hidden></button>
         <button id="new-btn" class="icon-action" title="New draft (⌘⌥N)" aria-label="New draft"></button>
@@ -118,6 +120,7 @@
       </div>
       <div class="row muted">
         <span id="streak" role="img"></span>
+        <button id="priv-btn" class="icon-action" title="Private notes" aria-label="Private notes" aria-pressed="false"></button>
         <button id="stats-btn" class="icon-action" title="Writing stats" aria-label="Writing stats"></button>
         <button id="settings-btn" class="icon-action" title="Settings" aria-label="Settings"></button>
       </div>
