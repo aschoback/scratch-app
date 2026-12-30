@@ -135,6 +135,7 @@ async function openDraft(rec, { save = true } = {}) {
     await crepe.destroy(); crepe = null;
   }
   clearTimeout(saveTimer);
+  if (painting) setPainting(false);
   current = rec;
   localStorage.setItem('scratch-app:last', rec.id);
   ui.doc.innerHTML = '';
@@ -162,10 +163,11 @@ async function openDraft(rec, { save = true } = {}) {
   await crepe.create();
   editorView()?.setProps({
     handleTextInput: (view, from, to, text) => carouselTextInput(view, text) || checklistShortcut(view, from, to, text),
-    handleKeyDown: (view, e) => carouselEnter(view, e) || emptyListEnter(view, e) || checkedEnter(view, e),
+    handleKeyDown: (view, e) => paintKeys(view, e) || carouselEnter(view, e) || emptyListEnter(view, e) || checkedEnter(view, e),
     handlePaste: pasteLinkOverSelection,
   });
   if (touch) editorView()?.dom.addEventListener('beforeinput', listEnter);
+  else editorView()?.dom.addEventListener('mouseup', paintOnMouseUp);
   updateWords(rec.body);
   renderTags();
   renderList();
@@ -189,6 +191,97 @@ function addToolbarItems(builder) {
     active: ctx => listsInSelection(ctx.get('editorView').state).every(l => l.kind === 'task') && listsInSelection(ctx.get('editorView').state).length > 0,
     onRun: ctx => toggleChecklist(ctx.get('editorView')),
   });
+  // The format painter goes first, at the left end. The builder only appends groups, so add one at
+  // the end and shift every group's contents along by one.
+  const keys = ['formatting', 'function', 'lists'];
+  const groups = keys.map(k => { try { return builder.getGroup(k).group; } catch { return null; } }).filter(Boolean);
+  const last = builder.addGroup('paint', 'Paint').group;
+  const all = [...groups, last];
+  const contents = all.map(g => ({ key: g.key, label: g.label, items: g.items }));
+  const paint = { key: 'paint', label: 'Paint', items: [{
+    key: 'paint', label: 'Paint format', icon: BRUSH_ICON,
+    shortcut: /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘⌥C, then ⌘⌥V' : 'Ctrl+Alt+C, then Ctrl+Alt+V',
+    active: () => painting,
+    onRun: ctx => painting ? setPainting(false) : startPainting(ctx.get('editorView')),
+  }] };
+  [paint, ...contents.slice(0, -1)].forEach((c, i) => Object.assign(all[i], c));
+}
+
+// ---------- Format painter ----------
+// "Paint" in the selection toolbar copies the formatting of the selected text (bold, italic, strike,
+// code); the next text you select or click takes it on, as in Google Docs. Click Paint again or press
+// Escape to stop. Shortcuts: ⌘⌥C copies formatting, ⌘⌥V pastes it onto the selection (Ctrl+Alt elsewhere).
+const BRUSH_PATHS = '<path d="m14.6 17.9-10.7-2.9"/><path d="M18.4 2.6a1 1 0 1 1 3 3l-4 4a.5.5 0 0 0 0 .7l.9.9a2.4 2.4 0 0 1 0 3.4l-.9.9a.5.5 0 0 1-.7 0L8.4 7.3a.5.5 0 0 1 0-.7l.9-.9a2.4 2.4 0 0 1 3.4 0l.9.9a.5.5 0 0 0 .7 0z"/><path d="M9 8c-1.8 2.7-4 3.5-6.6 3.9a.5.5 0 0 0-.3.8l7.3 8.9a1 1 0 0 0 1.2.2C12.7 20.4 16 16.8 16 15"/>';
+const BRUSH_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${BRUSH_PATHS}</svg>`;
+const PAINT_MARKS = ['strong', 'emphasis', 'strike_through', 'inlineCode'];
+let paintFormat = null, painting = false;
+
+function readFormat(state) {
+  const { from, to, $from } = state.selection;
+  let marks = null;
+  if (from < to) state.doc.nodesBetween(from, to, n => { if (!marks && n.isText) marks = n.marks; return !marks; });
+  marks ||= state.storedMarks || $from.marks();
+  return marks.filter(m => PAINT_MARKS.includes(m.type.name));
+}
+
+// The word around the cursor, for a click without a drag.
+function wordAt(state) {
+  const { $from } = state.selection;
+  const text = $from.parent.textBetween(0, $from.parent.content.size, null, '\ufffc');
+  let a = $from.parentOffset, b = a;
+  const isWord = ch => ch && /[\p{L}\p{N}'’_-]/u.test(ch);
+  while (isWord(text[a - 1])) a--;
+  while (isWord(text[b])) b++;
+  return a < b ? { from: $from.start() + a, to: $from.start() + b } : null;
+}
+
+function applyFormat(view, marks, range) {
+  const { state } = view;
+  const { from, to } = range || state.selection;
+  const tr = state.tr;
+  if (from === to) {
+    // Nothing selected: what you type next gets the formatting.
+    tr.setStoredMarks([...state.selection.$from.marks().filter(m => !PAINT_MARKS.includes(m.type.name)), ...marks]);
+  } else {
+    for (const name of PAINT_MARKS) { const t = state.schema.marks[name]; if (t) tr.removeMark(from, to, t); }
+    for (const m of marks) tr.addMark(from, to, m);
+  }
+  view.dispatch(tr);
+}
+
+function setPainting(on) {
+  painting = on;
+  document.body.classList.toggle('painting', on);
+  // The toolbar only redraws when the selection moves, so mark the button here too.
+  document.querySelectorAll('[data-toolbar-item="paint"]').forEach(b => b.classList.toggle('active', on));
+}
+function startPainting(view) {
+  paintFormat = readFormat(view.state);
+  setPainting(true);
+}
+// Finishing a selection (or clicking a word) while painting applies the formatting, once.
+function paintOnMouseUp() {
+  if (!painting) return;
+  setTimeout(() => {
+    const view = editorView();
+    if (!painting || !view) return;
+    const range = view.state.selection.empty ? wordAt(view.state) : null;
+    if (view.state.selection.empty && !range) return;
+    applyFormat(view, paintFormat, range);
+    setPainting(false);
+    view.focus();
+  });
+}
+function paintKeys(view, e) {
+  if (painting && e.key === 'Escape') { setPainting(false); return true; }
+  if (!(e.metaKey || e.ctrlKey) || !e.altKey) return false;
+  if (e.code === 'KeyC') {
+    paintFormat = readFormat(view.state);
+    showToast('Formatting copied');
+    return true;
+  }
+  if (e.code === 'KeyV' && paintFormat) { applyFormat(view, paintFormat); return true; }
+  return false;
 }
 
 // "/" menu: Bold and Italic, right after "Text". They switch the style on for what you type next.
@@ -1493,6 +1586,7 @@ addEventListener('keydown', e => {
   else if (mod && e.altKey && (e.key === 'n' || e.code === 'KeyN')) { e.preventDefault(); createDraft(); }
   else if (mod && e.key === 's') { e.preventDefault(); flushSave().then(runSync); }
   else if (mod && e.shiftKey && e.code === 'Digit9' && ui.doc.contains(document.activeElement)) { e.preventDefault(); run('ToggleTaskList'); } // as in Google Docs
+  else if (e.key === 'Escape' && painting) setPainting(false);
   else if (e.key === 'Escape' && ui.list.querySelector('.item.open')) ui.list.querySelectorAll('.item.open').forEach(closeSwipe);
   else if (e.key === 'Escape' && document.querySelector('.popover:not([hidden])')) closePopovers();
   else if (e.key === 'Escape' && settingsOpen()) closeSettings();
