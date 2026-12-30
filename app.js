@@ -166,6 +166,7 @@ async function openDraft(rec, { save = true } = {}) {
     handleKeyDown: (view, e) => paintKeys(view, e) || carouselEnter(view, e) || emptyListEnter(view, e) || checkedEnter(view, e),
     handlePaste: pasteLinkOverSelection,
   });
+  if (editorView()) useVideoViews(editorView());
   if (touch) editorView()?.dom.addEventListener('beforeinput', listEnter);
   else editorView()?.dom.addEventListener('mouseup', paintOnMouseUp);
   updateWords(rec.body);
@@ -533,7 +534,7 @@ document.addEventListener('selectionchange', () => {
 // Two or more images on one line show as a swipeable carousel (see styles.css). In the Markdown
 // that is simply `![](a) ![](b) ![](c)` on one line, so it also reads fine on GitHub.
 const carouselIcon = `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M7 5h10a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm1 2v10h8V7H8ZM2 7h2v10H2V7Zm18 0h2v10h-2V7Z"/></svg>`;
-const carouselInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+const carouselInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*,video/*', multiple: true, hidden: true });
 document.body.append(carouselInput);
 let carouselTarget = null; // position of the carousel to add to, or null for a new one
 function pickCarousel(target = null) {
@@ -545,7 +546,10 @@ carouselInput.addEventListener('change', async () => {
   const files = [...carouselInput.files];
   if (!files.length || !crepe) return;
   const srcs = [];
-  for (const f of files) srcs.push(await uploadImage(f)); // one at a time, so GitHub writes don't collide
+  for (const f of files) { // one at a time, so GitHub writes don't collide
+    try { srcs.push(await uploadMedia(f)); } catch (e) { showToast(e.message); }
+  }
+  if (!srcs.length) return;
   const view = editorView();
   const { schema } = view.state;
   const target = carouselTarget != null && view.state.doc.nodeAt(carouselTarget);
@@ -1013,6 +1017,62 @@ async function uploadImage(file) {
   return blobToDataURL(small); // offline or local-only: embed in the draft
 }
 
+// ---------- Videos ----------
+// A video is stored next to the pictures (images/) and written like one, `![](../images/clip.mp4)`,
+// so it can sit in a carousel or a board. The editor shows it as a video you can play.
+const VIDEO_MAX_MB = 50; // GitHub takes files up to 100 MB; keep the repo (and uploads on a phone) lighter
+const VIDEO_TYPES = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' };
+function videoType(src = '') {
+  if (src.startsWith('data:video/')) return src.slice(5, src.indexOf(';'));
+  const m = src.match(/\.(mp4|m4v|mov|webm)(?:[?#]|$)/i);
+  return m ? VIDEO_TYPES[m[1].toLowerCase()] : null;
+}
+async function uploadMedia(file) {
+  if (!file.type.startsWith('video/')) return uploadImage(file);
+  if (!gh || !navigator.onLine) throw new Error('Connect to GitHub (and the internet) to add videos.');
+  const mb = file.size / 2 ** 20;
+  if (mb > VIDEO_MAX_MB) throw new Error(`That video is ${Math.round(mb)} MB. Videos can be up to ${VIDEO_MAX_MB} MB.`);
+  const ext = (file.name.match(/\.(mp4|m4v|mov|webm)$/i)?.[1] || (/quicktime/.test(file.type) ? 'mov' : /webm/.test(file.type) ? 'webm' : 'mp4')).toLowerCase();
+  const name = `${new Date().toISOString().slice(0, 10)}-${rid()}${rid()}.${ext}`;
+  setStatus('Uploading video…');
+  try { await gh.writeB64(`images/${name}`, await blobToB64(file), undefined, `Add video ${name}`); }
+  catch { throw new Error('The video didn’t upload. Try again when the connection is better.'); }
+  finally { setStatus(); }
+  await blobs.put(`images/${name}`, file);
+  return `../images/${name}`;
+}
+// Crepe draws pictures with its own views; a picture whose file is a video gets this one instead.
+function videoView(node, view, getPos, block) {
+  const dom = document.createElement(block ? 'div' : 'span');
+  dom.className = block ? 'milkdown-image-block scratch-video' : 'milkdown-image-inline scratch-video';
+  dom.contentEditable = 'false';
+  const v = document.createElement('video');
+  Object.assign(v, { controls: true, playsInline: true, preload: 'metadata', loop: true });
+  v.setAttribute('playsinline', '');
+  displayImage(node.attrs.src).then(u => { v.src = u + (u.startsWith('blob:') || u.startsWith('http') ? '#t=0.1' : ''); }); // #t: shows a first frame on iPhone
+  dom.append(v);
+  return {
+    dom,
+    update: n => n.type === node.type && n.attrs.src === node.attrs.src,
+    stopEvent: e => e.target === v, // the video's own controls
+    ignoreMutation: () => true,
+    selectNode: () => dom.classList.add('selected'),
+    deselectNode: () => dom.classList.remove('selected'),
+    destroy: () => { v.pause(); v.removeAttribute('src'); v.load(); },
+  };
+}
+function useVideoViews(view) {
+  // Milkdown hands its views to the editor directly (not through plugins), so keep them all.
+  const orig = { ...(view.props.nodeViews || {}) };
+  for (const p of view.state.plugins) for (const [k, f] of Object.entries(p.props.nodeViews || {})) orig[k] ??= f;
+  const pick = (name, block) => (node, v, getPos, ...rest) =>
+    videoType(node.attrs.src) ? videoView(node, v, getPos, block) : orig[name](node, v, getPos, ...rest);
+  const nodeViews = { ...orig };
+  if (orig.image) nodeViews.image = pick('image', false);
+  if (orig['image-block']) nodeViews['image-block'] = pick('image-block', true);
+  view.setProps({ nodeViews });
+}
+
 const objectURLs = new Map();
 async function displayImage(url) {
   const m = url.match(/^(?:\.\.\/)?(images\/[^?#]+)$/);
@@ -1024,6 +1084,8 @@ async function displayImage(url) {
     try { blob = await gh.readBlob(path); await blobs.put(path, blob); } catch { return url; }
   }
   if (!blob) return url;
+  const vtype = videoType(path);
+  if (vtype && blob.type !== vtype) blob = new Blob([blob], { type: vtype });
   const u = URL.createObjectURL(blob);
   objectURLs.set(path, u);
   return u;

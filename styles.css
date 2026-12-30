@@ -483,6 +483,11 @@ body.touch #editor .milkdown .milkdown-slash-menu .tab-group ul li { padding: 8p
   display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover;
   border-radius: 6px; background: var(--panel); margin: 0;
 }
+/* Videos: in a carousel, cropped like the pictures; on their own line, full width. */
+#editor .milkdown .ProseMirror .scratch-video video { display: block; width: 100%; height: auto; border-radius: 6px; background: var(--panel); }
+#editor .milkdown .ProseMirror p:has(> .milkdown-image-inline ~ .milkdown-image-inline) > .scratch-video video { aspect-ratio: 4 / 5; object-fit: cover; }
+#editor .milkdown .ProseMirror div.scratch-video { margin: 18px 0; }
+#editor .milkdown .ProseMirror .scratch-video.selected video { outline: 2px solid color-mix(in srgb, var(--fg) 35%, transparent); outline-offset: 2px; }
 @media (max-width: 640px) {
   #editor .milkdown .ProseMirror p:has(> .milkdown-image-inline ~ .milkdown-image-inline) {
     margin: 18px -22px; padding: 2px 22px; scroll-padding-inline: 22px;
