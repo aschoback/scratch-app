@@ -467,32 +467,32 @@ body.touch #editor .milkdown .milkdown-slash-menu .tab-group { padding-top: 2px;
 body.touch #editor .milkdown .milkdown-slash-menu .tab-group ul li { padding: 8px 10px; }
 
 /* ---------- Image carousel: two or more images on one line ---------- */
-#editor .milkdown .ProseMirror p:has(> .milkdown-image-inline ~ .milkdown-image-inline) {
+#editor .milkdown .ProseMirror p:not(.board):has(> .milkdown-image-inline ~ .milkdown-image-inline) {
   display: flex; gap: 10px; align-items: stretch;
   margin: 22px -72px; padding: 2px 72px;
   overflow-x: auto; overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory; scroll-padding-inline: 72px;
   scrollbar-width: none; -webkit-overflow-scrolling: touch;
 }
-#editor .milkdown .ProseMirror p:has(> .milkdown-image-inline ~ .milkdown-image-inline)::-webkit-scrollbar { display: none; }
-#editor .milkdown .ProseMirror p:has(> .milkdown-image-inline ~ .milkdown-image-inline) > :is(br, img.ProseMirror-separator) { display: none; }
-#editor .milkdown .ProseMirror p:has(> .milkdown-image-inline ~ .milkdown-image-inline) > .milkdown-image-inline {
+#editor .milkdown .ProseMirror p:not(.board):has(> .milkdown-image-inline ~ .milkdown-image-inline)::-webkit-scrollbar { display: none; }
+#editor .milkdown .ProseMirror p:not(.board):has(> .milkdown-image-inline ~ .milkdown-image-inline) > :is(br, img.ProseMirror-separator) { display: none; }
+#editor .milkdown .ProseMirror p:not(.board):has(> .milkdown-image-inline ~ .milkdown-image-inline) > .milkdown-image-inline {
   flex: 0 0 min(62%, 420px); scroll-snap-align: start; margin: 0; padding: 0; display: block;
 }
-#editor .milkdown .ProseMirror p:has(> .milkdown-image-inline ~ .milkdown-image-inline) > .milkdown-image-inline img {
+#editor .milkdown .ProseMirror p:not(.board):has(> .milkdown-image-inline ~ .milkdown-image-inline) > .milkdown-image-inline img {
   display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover;
   border-radius: 6px; background: var(--panel); margin: 0;
 }
 /* Videos: in a carousel, cropped like the pictures; on their own line, full width. */
 #editor .milkdown .ProseMirror .scratch-video video { display: block; width: 100%; height: auto; border-radius: 6px; background: var(--panel); }
-#editor .milkdown .ProseMirror p:has(> .milkdown-image-inline ~ .milkdown-image-inline) > .scratch-video video { aspect-ratio: 4 / 5; object-fit: cover; }
+#editor .milkdown .ProseMirror p:not(.board):has(> .milkdown-image-inline ~ .milkdown-image-inline) > .scratch-video video { aspect-ratio: 4 / 5; object-fit: cover; }
 #editor .milkdown .ProseMirror div.scratch-video { margin: 18px 0; }
 #editor .milkdown .ProseMirror .scratch-video.selected video { outline: 2px solid color-mix(in srgb, var(--fg) 35%, transparent); outline-offset: 2px; }
 @media (max-width: 640px) {
-  #editor .milkdown .ProseMirror p:has(> .milkdown-image-inline ~ .milkdown-image-inline) {
+  #editor .milkdown .ProseMirror p:not(.board):has(> .milkdown-image-inline ~ .milkdown-image-inline) {
     margin: 18px -22px; padding: 2px 22px; scroll-padding-inline: 22px;
   }
-  #editor .milkdown .ProseMirror p:has(> .milkdown-image-inline ~ .milkdown-image-inline) > .milkdown-image-inline { flex-basis: 82%; }
+  #editor .milkdown .ProseMirror p:not(.board):has(> .milkdown-image-inline ~ .milkdown-image-inline) > .milkdown-image-inline { flex-basis: 82%; }
 }
 
 /* ---------- Note menu ("⋯", top right) and tag filter ---------- */
@@ -558,12 +558,12 @@ body[data-font="serif"] { --label-nudge: .36em; }
 #list-pill svg { width: 18px; height: 18px; }
 
 /* Carousel: a "+" tile at the end adds more pictures. */
-#editor .milkdown .ProseMirror p:has(> .milkdown-image-inline ~ .milkdown-image-inline)::after {
+#editor .milkdown .ProseMirror p:not(.board):has(> .milkdown-image-inline ~ .milkdown-image-inline)::after {
   content: "+"; flex: 0 0 64px; display: grid; place-items: center; cursor: pointer;
   border: 1px dashed var(--line); border-radius: 6px; color: var(--muted);
   font: 300 28px var(--ui);
 }
-#editor .milkdown .ProseMirror p:has(> .milkdown-image-inline ~ .milkdown-image-inline):hover::after { color: var(--fg); border-color: var(--muted); }
+#editor .milkdown .ProseMirror p:not(.board):has(> .milkdown-image-inline ~ .milkdown-image-inline):hover::after { color: var(--fg); border-color: var(--muted); }
 
 /* Date the draft was started, first in the row of tags. */
 
@@ -649,3 +649,23 @@ body.drawer-open #list.arriving > * { animation: row-in .5s var(--ease-out) back
 #drawer.settings-open #settings-form .choice-thumb.rise { animation-name: fade-in; }
 /* Settings: the labels on the left share a width, so the options line up row to row. */
 #settings .choice .label { min-width: 64px; }
+
+/* ---------- Boards: a wall of pictures and videos in columns, each keeping its own shape ---------- */
+:is(body, body[data-font]) #editor .milkdown .ProseMirror p.board { /* beats the per-font paragraph sizes */
+  columns: 3 150px; column-gap: 10px; margin: 22px 0; padding: 0;
+  font-size: 0; line-height: 0; /* the spaces between pictures take no room */
+}
+#editor .milkdown .ProseMirror p.board > :is(br, img.ProseMirror-separator) { display: none; }
+#editor .milkdown .ProseMirror p.board > .milkdown-image-inline { display: block; break-inside: avoid; margin: 0 0 10px; padding: 0; }
+#editor .milkdown .ProseMirror p.board > .milkdown-image-inline :is(img, video) {
+  display: block; width: 100%; height: auto; max-height: none; margin: 0; border-radius: 6px; background: var(--panel);
+}
+#editor .milkdown .ProseMirror p.board > .milkdown-image-inline.selected :is(img, video) { outline: 2px solid color-mix(in srgb, var(--fg) 35%, transparent); outline-offset: 2px; }
+#editor .milkdown .ProseMirror p.board .board-add {
+  display: grid; place-items: center; break-inside: avoid; height: 64px; margin: 0 0 10px;
+  border: 1px dashed var(--line); border-radius: 6px; color: var(--muted);
+  font: 300 28px/1 var(--ui); cursor: pointer; user-select: none; -webkit-user-select: none;
+  transition: color .2s, border-color .2s;
+}
+#editor .milkdown .ProseMirror p.board .board-add:hover { color: var(--fg); border-color: var(--muted); }
+#editor .milkdown .ProseMirror p.board > .milkdown-image-inline { animation: fade-in .3s var(--ease-out) backwards; }

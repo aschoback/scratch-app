@@ -1,6 +1,7 @@
 // The editor (Milkdown Crepe 7.26.1), bundled into one file and served with the app, so an offline copy
 // can never end up with mismatched pieces of it.
-import { Crepe } from './vendor/crepe.js';
+// The bundle also exports ProseMirror's Decoration and DecorationSet (used for boards).
+import { Crepe, Decoration, DecorationSet } from './vendor/crepe.js';
 import { GitHub, syncErrorMessage } from './github.js';
 import {
   drafts, blobs, sync, newDraft, titleOf, joinFrontmatter, rid,
@@ -167,6 +168,7 @@ async function openDraft(rec, { save = true } = {}) {
     handlePaste: pasteLinkOverSelection,
   });
   if (editorView()) useVideoViews(editorView());
+  editorView()?.setProps({ decorations: boardDecorations });
   if (touch) editorView()?.dom.addEventListener('beforeinput', listEnter);
   else editorView()?.dom.addEventListener('mouseup', paintOnMouseUp);
   updateWords(rec.body);
@@ -331,6 +333,9 @@ function addStyleItems(builder) {
   builder.getGroup('advanced').group.items.splice(1, 0, {
     key: 'carousel', label: 'Carousel', icon: carouselIcon,
     onRun: ctx => { ctx.get('commands').call('ClearTextInCurrentBlock'); pickCarousel(); },
+  }, {
+    key: 'board', label: 'Board', icon: boardIcon,
+    onRun: ctx => { ctx.get('commands').call('ClearTextInCurrentBlock'); pickCarousel(null, 'board'); },
   });
 }
 
@@ -351,8 +356,8 @@ function pasteLinkOverSelection(view, e) {
 
 // A carousel is a line of pictures, not somewhere to write: typing or Enter there goes to the line below
 // (made if needed), so you can always carry on writing after one.
-const isCarouselNode = n => n?.type.name === 'paragraph' && n.childCount > 1 &&
-  [...Array(n.childCount).keys()].filter(i => n.child(i).type.name === 'image').length > 1;
+const isCarouselNode = n => isBoardNode(n) || (n?.type.name === 'paragraph' && n.childCount > 1 &&
+  [...Array(n.childCount).keys()].filter(i => n.child(i).type.name === 'image').length > 1);
 function lineAfterCarousel(view, tr = view.state.tr, empty = false) {
   const { $from } = tr.selection;
   if (!isCarouselNode($from.parent)) return null;
@@ -378,7 +383,7 @@ function carouselEnter(view, e) {
 }
 
 // The "+" at the end of a carousel, and the "+" beside it on desktop, add pictures to that carousel.
-const isCarousel = el => el?.matches?.('.ProseMirror > p') && el.querySelectorAll(':scope > .milkdown-image-inline').length > 1;
+const isCarousel = el => el?.matches?.('.ProseMirror > p:not(.board)') && el.querySelectorAll(':scope > .milkdown-image-inline').length > 1;
 function carouselPos(p) { const v = editorView(); return v.posAtDOM(p, 0) - 1; }
 document.addEventListener('click', e => {
   const p = e.target;
@@ -393,14 +398,57 @@ function handleCarousel(e) {
   if (!add) return null;
   const y = add.getBoundingClientRect().top + 4;
   const p = [...document.querySelectorAll('.ProseMirror > p')].find(el => { const r = el.getBoundingClientRect(); return y >= r.top - 8 && y <= r.bottom; });
-  return isCarousel(p) ? p : null;
+  return isCarousel(p) || p?.classList.contains('board') ? p : null;
 }
 for (const type of ['pointerdown', 'pointerup', 'click']) document.addEventListener(type, e => {
   const p = handleCarousel(e);
   if (!p) return;
   e.preventDefault(); e.stopImmediatePropagation(); // instead of Crepe's "new line below"
-  if (type === 'pointerup' || (type === 'click' && e.detail === 0)) pickCarousel(carouselPos(p));
+  if (type === 'pointerup' || (type === 'click' && e.detail === 0)) pickCarousel(carouselPos(p), p.classList.contains('board') ? 'board' : 'carousel');
 }, true);
+
+// ---------- Boards ----------
+// A board is a wall of pictures and videos, Pinterest style, that sits inside a note (/ menu: Board).
+// In the Markdown it is one line of pictures each labelled "board": `![board](a.jpg) ![board](b.mp4)`.
+// Pictures keep their own shapes, in columns; the + tile at the end adds more.
+const BOARD_ALT = 'board';
+const boardIcon = `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M4 4h7v9H4V4Zm0 11h7v5H4v-5Zm9-11h7v5h-7V4Zm0 7h7v9h-7v-9Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+function isBoardNode(n) {
+  if (n?.type.name !== 'paragraph' || !n.childCount) return false;
+  let board = false, other = false;
+  n.forEach(c => {
+    if (c.type.name === 'image') { if (c.attrs.alt === BOARD_ALT) board = true; }
+    else if (!(c.isText && !c.text.trim()) && c.type.name !== 'hardbreak') other = true;
+  });
+  return board && !other;
+}
+function boardAddTile(view, getPos) {
+  const el = document.createElement('span');
+  el.className = 'board-add'; el.contentEditable = 'false';
+  el.setAttribute('role', 'button'); el.setAttribute('aria-label', 'Add to board'); el.title = 'Add pictures or videos';
+  el.textContent = '+';
+  el.addEventListener('pointerdown', e => e.preventDefault()); // don't move the cursor or open the keyboard
+  el.addEventListener('click', e => {
+    e.preventDefault();
+    const pos = getPos();
+    if (pos == null) return;
+    const $pos = view.state.doc.resolve(pos);
+    pickCarousel($pos.before($pos.depth), 'board');
+  });
+  return el;
+}
+let boardDecos = { doc: null, set: null };
+function boardDecorations(state) {
+  if (boardDecos.doc === state.doc) return boardDecos.set;
+  const decos = [];
+  state.doc.forEach((node, pos) => {
+    if (!isBoardNode(node)) return;
+    decos.push(Decoration.node(pos, pos + node.nodeSize, { class: 'board' }));
+    decos.push(Decoration.widget(pos + node.nodeSize - 1, boardAddTile, { side: 1, key: 'board-add', ignoreSelection: true, stopEvent: () => true }));
+  });
+  boardDecos = { doc: state.doc, set: DecorationSet.create(state.doc, decos) };
+  return boardDecos.set;
+}
 
 // ---------- Lists ----------
 // The list the cursor is in: its node, position, and kind (bullet, ordered or task).
@@ -537,8 +585,10 @@ const carouselIcon = `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg
 const carouselInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*,video/*', multiple: true, hidden: true });
 document.body.append(carouselInput);
 let carouselTarget = null; // position of the carousel to add to, or null for a new one
-function pickCarousel(target = null) {
+let pickMode = 'carousel';  // or 'board'
+function pickCarousel(target = null, mode = 'carousel') {
   carouselTarget = target;
+  pickMode = mode;
   carouselInput.value = '';
   carouselInput.click();
 }
@@ -552,10 +602,11 @@ carouselInput.addEventListener('change', async () => {
   if (!srcs.length) return;
   const view = editorView();
   const { schema } = view.state;
+  const alt = pickMode === 'board' ? BOARD_ALT : '';
   const target = carouselTarget != null && view.state.doc.nodeAt(carouselTarget);
   if (target && target.type.name === 'paragraph') {
     const end = carouselTarget + target.nodeSize - 1;
-    const add = srcs.flatMap(src => [schema.text(' '), schema.nodes.image.create({ src, alt: '' })]);
+    const add = srcs.flatMap(src => [schema.text(' '), schema.nodes.image.create({ src, alt })]);
     const tr0 = view.state.tr.insert(end, add);
     tr0.setSelection(view.state.selection.constructor.near(tr0.doc.resolve(end + add.reduce((n, x) => n + x.nodeSize, 0))));
     view.dispatch(lineAfterCarousel(view, tr0) || tr0);
@@ -563,10 +614,10 @@ carouselInput.addEventListener('change', async () => {
     setStatus();
     return;
   }
-  const node = srcs.length === 1
+  const node = srcs.length === 1 && pickMode !== 'board'
     ? schema.nodes['image-block'].create({ src: srcs[0] })
     : schema.nodes.paragraph.create(null, srcs.flatMap((src, i) =>
-        [...(i ? [schema.text(' ')] : []), schema.nodes.image.create({ src, alt: '' })]));
+        [...(i ? [schema.text(' ')] : []), schema.nodes.image.create({ src, alt })]));
   const { $from } = view.state.selection;
   const block = $from.depth ? $from.before($from.depth) : 0;
   const at = $from.parent.content.size === 0 && $from.depth ? block : $from.after($from.depth);
