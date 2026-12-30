@@ -265,15 +265,15 @@ body.touch .item { -webkit-touch-callout: none; -webkit-user-select: none; user-
 /* ---------- Settings: inside the sidebar ---------- */
 #drawer { overflow: hidden; }
 #drawer > :is(header, #list, footer) { transition: transform .5s var(--ease-out), opacity .3s ease; }
-#drawer.settings-open > :is(header, #list, footer, #tag-filter) { transform: translateY(-28px); opacity: 0; pointer-events: none; }
-#settings {
+#drawer:is(.settings-open, .stats-open) > :is(header, #list, footer, #tag-filter) { transform: translateY(-28px); opacity: 0; pointer-events: none; }
+:is(#settings, #stats) {
   position: absolute; inset: 0; z-index: 5; overflow-y: auto; overscroll-behavior: contain;
   background: var(--panel); color: var(--fg);
   padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
   transform: translateY(100%); visibility: hidden;
   transition: transform .45s var(--ease-in-out), visibility 0s .45s;
 }
-#drawer.settings-open #settings { transform: none; visibility: visible; transition: transform .55s var(--ease-out), visibility 0s; }
+#drawer.stats-open #stats, #drawer.settings-open #settings { transform: none; visibility: visible; transition: transform .55s var(--ease-out), visibility 0s; }
 /* ...and its rows settle in one after another. */
 #drawer.settings-open #settings-form .rise { animation: rise-in .45s var(--ease-out) backwards; animation-delay: calc(min(var(--i, 0), 12) * 26ms + 110ms); }
 .settings-head { display: flex; align-items: center; justify-content: space-between; margin: -8px -8px 4px 0; }
@@ -669,3 +669,28 @@ body.drawer-open #list.arriving > * { animation: row-in .5s var(--ease-out) back
 }
 #editor .milkdown .ProseMirror p.board .board-add:hover { color: var(--fg); border-color: var(--muted); }
 #editor .milkdown .ProseMirror p.board > .milkdown-image-inline { animation: fade-in .3s var(--ease-out) backwards; }
+
+/* ---------- Writing stats ---------- */
+#stats-body { padding: 22px 20px 28px; display: grid; gap: 18px; }
+#drawer.stats-open #stats-body .rise { animation: rise-in .45s var(--ease-out) backwards; animation-delay: calc(min(var(--i, 0), 12) * 26ms + 110ms); }
+.stat-row { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 12px; }
+.stat { display: grid; gap: 3px; }
+.stat-num { font: 500 24px/1.1 var(--ui); letter-spacing: -.01em; font-variant-numeric: tabular-nums; color: var(--fg); }
+.stat-label { font-size: 11px; color: var(--muted); white-space: nowrap; }
+#stats-chart { margin: 0; }
+#stats-chart svg { display: block; width: 100%; height: auto; overflow: visible; font-family: var(--ui); }
+#stats-chart .chart-base { stroke: var(--line); stroke-width: 1; }
+#stats-chart .bar-fill { fill: color-mix(in srgb, var(--fg) 24%, transparent); transition: fill .2s; }
+#stats-chart .bar.today .bar-fill { fill: color-mix(in srgb, var(--fg) 78%, transparent); }
+#stats-chart .bar.on:not(.today) .bar-fill { fill: color-mix(in srgb, var(--fg) 42%, transparent); }
+#stats-chart .bar-empty { fill: var(--line); }
+#stats-chart .chart-day { font-size: 10px; fill: var(--muted); letter-spacing: .02em; }
+#stats-chart .bar.today .chart-day { fill: var(--fg); }
+#stats-chart .chart-avg { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+#stats-chart .chart-avg-label { font-size: 10px; fill: var(--muted); }
+#stats-chart .chart-value { font-size: 11px; font-weight: 500; fill: var(--fg); font-variant-numeric: tabular-nums; pointer-events: none; }
+#stats-chart .bar-hit { cursor: default; }
+/* Bars grow up from the baseline, one after another. */
+#stats-chart.grow :is(.bar-fill, .bar-empty) { transform-box: fill-box; transform-origin: bottom; animation: bar-up .6s var(--ease-out) backwards; animation-delay: calc(var(--i) * 40ms + 200ms); }
+#stats-chart.grow :is(.chart-avg, .chart-avg-label, .chart-value) { animation: fade-in .4s ease backwards; animation-delay: .55s; }
+@keyframes bar-up { from { transform: scaleY(0); } }

@@ -118,6 +118,7 @@
       </div>
       <div class="row muted">
         <span id="streak" role="img"></span>
+        <button id="stats-btn" class="icon-action" title="Writing stats" aria-label="Writing stats"></button>
         <button id="settings-btn" class="icon-action" title="Settings" aria-label="Settings"></button>
       </div>
     </footer>
@@ -163,6 +164,21 @@
         </div>
         </div>
       </form>
+    </section>
+    <!-- Writing stats rise up the same way. -->
+    <section id="stats" aria-label="Writing stats" inert>
+      <div id="stats-body">
+        <div class="settings-head">
+          <span class="settings-title">Writing</span>
+          <button type="button" id="stats-close" class="icon-action" aria-label="Back to drafts" title="Back to drafts"></button>
+        </div>
+        <div class="stat-row">
+          <div class="stat"><span class="stat-num" id="stat-week">0</span><span class="stat-label">Last 7 days</span></div>
+          <div class="stat"><span class="stat-num" id="stat-avg">0</span><span class="stat-label">Daily average</span></div>
+          <div class="stat"><span class="stat-num" id="stat-today">0</span><span class="stat-label">Today</span></div>
+        </div>
+        <figure id="stats-chart"></figure>
+      </div>
     </section>
   </aside>
 

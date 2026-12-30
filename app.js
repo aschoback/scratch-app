@@ -172,6 +172,7 @@ async function openDraft(rec, { save = true } = {}) {
   if (touch) editorView()?.dom.addEventListener('beforeinput', listEnter);
   else editorView()?.dom.addEventListener('mouseup', paintOnMouseUp);
   updateWords(rec.body);
+  countWords(rec);
   renderTags();
   renderList();
 }
@@ -1018,6 +1019,7 @@ function onEdit(md) {
   current.updated = Date.now();
   markActive();
   updateWords(md);
+  countWords(current);
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flushSave, 300);
   lastEdit = Date.now();
@@ -1043,8 +1045,13 @@ async function flushSave() {
   if (ui.chrome.classList.contains('drawer-open')) renderList();
 }
 
+// Words, not Markdown: pictures, link addresses, HTML and list/checkbox markers don't count.
+function wordCount(md = '') {
+  return (md.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/\]\([^)]*\)/g, ']').replace(/<[^>]+>/g, ' ')
+    .match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length;
+}
 function updateWords(md = '') {
-  const n = (md.replace(/!\[[^\]]*\]\([^)]*\)/g, '').match(/[\p{L}\p{N}'’-]+/gu) || []).length;
+  const n = wordCount(md);
   ui.words.textContent = n === 1 ? '1 word' : `${n} words`;
 }
 
@@ -1385,6 +1392,7 @@ async function togglePin(id) {
 
 // Stroke icons (paths from Lucide, ISC licence).
 const ICONS = {
+  stats: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
   pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
   filter: '<path d="M3 5h18l-7 8.5V19l-4 2v-7.5L3 5z"/>',
   copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
@@ -1514,6 +1522,7 @@ async function runSync() {
     syncing = false;
     renderList();
     setStatus();
+    countAllWords(); // edits made on your other devices count too, once they arrive
     if (syncAgain) { syncAgain = false; scheduleSync(500); }
   }
 }
@@ -1575,7 +1584,11 @@ function toggleDrawer(open = !ui.chrome.classList.contains('drawer-open'), { arr
   }
   if (open) { renderList(); showChrome(); }
   // Put away, the sidebar forgets it was showing settings (once it's out of sight).
-  else setTimeout(() => { if (!ui.chrome.classList.contains('drawer-open') && settingsOpen()) closeSettings(); }, 450);
+  else setTimeout(() => {
+    if (ui.chrome.classList.contains('drawer-open')) return;
+    if (settingsOpen()) closeSettings();
+    if (statsOpen()) closeStats();
+  }, 450);
 }
 
 // ---------- Settings (in the sidebar) ----------
@@ -1612,6 +1625,134 @@ function showConnection(editing) {
 }
 $('#change-connection').onclick = () => showConnection(true);
 $('#settings-close').innerHTML = icon('down');
+// ---------- Writing stats (in the sidebar, like Settings) ----------
+// Words written per day: words added minus words deleted, per draft, never below zero for the day.
+// Counted on this device, including edits that arrive from your other devices. Days before this
+// started counting are filled in from the drafts started on each day.
+const WORDS_KEY = 'scratch-app:words';
+let wstats = (() => { try { return JSON.parse(localStorage.getItem(WORDS_KEY)); } catch { return null; } })()
+  || { since: dayKey(Date.now()), days: {}, seen: {} };
+const startDay = rec => {
+  const m = rec.path?.match(/(\d{4})-(\d\d)-(\d\d)-/);
+  return m ? `${+m[1]}-${+m[2]}-${+m[3]}` : dayKey(rec.updated || Date.now());
+};
+let wstatsTimer = null;
+function saveWStats() {
+  clearTimeout(wstatsTimer);
+  wstatsTimer = setTimeout(() => localStorage.setItem(WORDS_KEY, JSON.stringify(wstats)), 400);
+}
+function countWords(rec) {
+  if (!rec || rec.deleted) return;
+  const today = dayKey(Date.now());
+  const w = wordCount(rec.body || '');
+  // First time this draft is seen: a draft started today counts from zero, an older one from now.
+  const before = wstats.seen[rec.id] ?? (startDay(rec) === today ? 0 : w);
+  if (w !== before) wstats.days[today] = (wstats.days[today] || 0) + (w - before);
+  wstats.seen[rec.id] = w;
+  saveWStats();
+}
+async function countAllWords() {
+  const all = await drafts.all();
+  for (const d of all) countWords(current && d.id === current.id ? current : d);
+  const live = new Set(all.filter(d => !d.deleted).map(d => d.id));
+  for (const id of Object.keys(wstats.seen)) if (!live.has(id) && id !== current?.id) delete wstats.seen[id];
+  saveWStats();
+  if (statsOpen()) renderStats(false);
+}
+async function weekOfWords() {
+  const days = [];
+  const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - 6);
+  const all = (await drafts.all()).filter(x => !x.deleted);
+  const sinceT = (() => { const [y, m, dd] = wstats.since.split('-').map(Number); return new Date(y, m - 1, dd, 12).getTime(); })();
+  for (let i = 0; i < 7; i++, d.setDate(d.getDate() + 1)) {
+    const k = dayKey(d);
+    const tracked = Math.max(0, wstats.days[k] || 0);
+    // Before counting began: the words in the drafts started that day.
+    const backfill = d.getTime() <= sinceT
+      ? all.filter(x => startDay(x) === k).reduce((n, x) => n + wordCount(current && x.id === current.id ? current.body : x.body), 0) : 0;
+    days.push({ k, date: new Date(d), words: d.getTime() < sinceT ? backfill : Math.max(tracked, backfill) });
+  }
+  return days;
+}
+const fmtNum = n => n.toLocaleString();
+async function renderStats(animate = true) {
+  const days = await weekOfWords();
+  const total = days.reduce((n, d) => n + d.words, 0);
+  const avg = Math.round(total / 7);
+  $('#stat-week').textContent = fmtNum(total);
+  $('#stat-avg').textContent = fmtNum(avg);
+  $('#stat-today').textContent = fmtNum(days[6].words);
+  drawWeekChart($('#stats-chart'), days, avg, animate);
+}
+// Seven bars, one a day, with a dashed line at the daily average. Hover or tap a bar for its count.
+function drawWeekChart(fig, days, avg, animate) {
+  const W = Math.max(220, fig.clientWidth || 260), H = 150, top = 22, base = H - 24;
+  const max = Math.max(...days.map(d => d.words), avg, 1);
+  const y = v => base - (v / max) * (base - top);
+  const slot = W / 7, bw = Math.min(26, slot * 0.56), r = 4;
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const el = (name, attrs, text) => { const e = document.createElementNS(svgNS, name); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text != null) e.textContent = text; return e; };
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img',
+    'aria-label': `Words written each day, last 7 days: ${days.map(d => `${d.date.toLocaleDateString(undefined, { weekday: 'long' })} ${d.words}`).join(', ')}. Daily average ${avg}.` });
+  svg.append(el('line', { x1: 0, x2: W, y1: base + .5, y2: base + .5, class: 'chart-base' }));
+  const value = el('text', { class: 'chart-value', 'text-anchor': 'middle' });
+  const show = i => {
+    const cx = slot * i + slot / 2, h = days[i].words;
+    value.textContent = fmtNum(h);
+    value.setAttribute('x', Math.min(W - 14, Math.max(14, cx)));
+    value.setAttribute('y', (h ? y(h) : base) - 7);
+    svg.querySelectorAll('.bar').forEach((b, j) => b.classList.toggle('on', j === i));
+  };
+  days.forEach((d, i) => {
+    const cx = slot * i + slot / 2, x = cx - bw / 2, today = i === 6;
+    const g = el('g', { class: 'bar' + (today ? ' today' : ''), style: `--i:${i}` });
+    if (d.words) {
+      const yt = y(d.words), rr = Math.min(r, base - yt);
+      g.append(el('path', { class: 'bar-fill', d: `M${x},${base} V${yt + rr} Q${x},${yt} ${x + rr},${yt} H${x + bw - rr} Q${x + bw},${yt} ${x + bw},${yt + rr} V${base} Z` }));
+    } else g.append(el('rect', { class: 'bar-empty', x, y: base - 2, width: bw, height: 2, rx: 1 }));
+    g.append(el('text', { class: 'chart-day', x: cx, y: H - 6, 'text-anchor': 'middle' }, today ? 'Today' : d.date.toLocaleDateString(undefined, { weekday: 'short' })));
+    const hit = el('rect', { class: 'bar-hit', x: slot * i, y: 0, width: slot, height: H, fill: 'transparent' });
+    hit.addEventListener('pointerenter', () => show(i));
+    hit.addEventListener('click', () => show(i));
+    g.append(hit);
+    svg.append(g);
+  });
+  if (avg) {
+    const ya = y(avg);
+    svg.append(el('line', { class: 'chart-avg', x1: 0, x2: W, y1: ya, y2: ya }));
+    svg.append(el('text', { class: 'chart-avg-label', x: W, y: ya - 5, 'text-anchor': 'end' }, `avg ${fmtNum(avg)}`));
+  }
+  svg.append(value);
+  svg.addEventListener('pointerleave', () => show(6));
+  show(6);
+  fig.classList.toggle('grow', animate);
+  fig.replaceChildren(svg);
+}
+const statsOpen = () => ui.drawer.classList.contains('stats-open');
+async function openStats() {
+  closePopovers();
+  ui.list.querySelectorAll('.item.open').forEach(closeSwipe);
+  if (settingsOpen()) closeSettings();
+  if (!ui.chrome.classList.contains('drawer-open')) toggleDrawer(true, { arrive: false });
+  const pane = $('#stats');
+  pane.inert = false;
+  pane.scrollTop = 0;
+  let row = 0;
+  for (const el of pane.querySelectorAll('#stats-body > *')) {
+    const parts = el.matches('.settings-head, .stat-row') ? [...el.children] : [el];
+    parts.forEach((p, j) => { p.classList.add('rise'); p.style.setProperty('--i', row + (el.matches('.stat-row') ? j : 0)); });
+    row += el.matches('.stat-row') ? 3 : 1;
+  }
+  ui.drawer.classList.add('stats-open');
+  await renderStats(true);
+}
+function closeStats() {
+  const pane = $('#stats');
+  if (pane.contains(document.activeElement)) document.activeElement.blur();
+  ui.drawer.classList.remove('stats-open');
+  pane.inert = true;
+}
+
 function closeSettings() {
   if (ui.settings.contains(document.activeElement)) document.activeElement.blur();
   ui.drawer.classList.remove('settings-open');
@@ -1657,6 +1798,10 @@ ui.newBtn.onclick = createDraft;
 ui.newBtn.innerHTML = icon('plus');
 tickOn(ui.newBtn);
 $('#settings-btn').innerHTML = icon('settings');
+$('#stats-btn').innerHTML = icon('stats');
+$('#stats-btn').onclick = openStats;
+$('#stats-close').innerHTML = icon('down');
+$('#stats-close').onclick = closeStats;
 $('#settings-btn').onclick = openSettings;
 $('#sync-btn').onclick = () => { if (gh) runSync(); };
 
@@ -1703,6 +1848,7 @@ addEventListener('keydown', e => {
   else if (e.key === 'Escape' && ui.list.querySelector('.item.open')) ui.list.querySelectorAll('.item.open').forEach(closeSwipe);
   else if (e.key === 'Escape' && document.querySelector('.popover:not([hidden])')) closePopovers();
   else if (e.key === 'Escape' && settingsOpen()) closeSettings();
+  else if (e.key === 'Escape' && statsOpen()) closeStats();
   else if (e.key === 'Escape' && ui.chrome.classList.contains('drawer-open')) toggleDrawer(false);
 });
 
