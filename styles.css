@@ -697,3 +697,26 @@ body.drawer-open #list.arriving > * { animation: row-in .5s var(--ease-out) back
 #stats-chart.grow :is(.bar-fill, .bar-empty) { transform-box: fill-box; transform-origin: bottom; animation: bar-up .6s var(--ease-out) backwards; animation-delay: calc(var(--i) * 40ms + 200ms); }
 #stats-chart.grow :is(.chart-avg, .chart-avg-label, .chart-value) { animation: fade-in .4s ease backwards; animation-delay: .55s; }
 @keyframes bar-up { from { transform: scaleY(0); } }
+
+/* ---------- Code: always Paper Mono, a little smaller than the writing, in neutral colours ---------- */
+#editor .milkdown .ProseMirror :is(pre, code) {
+  font-family: var(--mono); font-feature-settings: normal; font-variant-ligatures: none;
+  color: var(--fg); letter-spacing: 0;
+}
+#editor .milkdown .ProseMirror pre {
+  font-size: 14.5px; line-height: 1.65;
+  margin: 18px 0; padding: 14px 16px; border-radius: 6px;
+  background: var(--panel); border: 1px solid var(--line);
+  white-space: pre; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; tab-size: 2;
+}
+#editor .milkdown .ProseMirror pre::-webkit-scrollbar { display: none; }
+#editor .milkdown .ProseMirror pre code { font-size: inherit; line-height: inherit; background: none; padding: 0; border-radius: 0; color: inherit; }
+/* Inline `code`: sized to sit beside the writing font (Garamond is small, so the mono goes smaller still). */
+#editor .milkdown .ProseMirror :not(pre) > code {
+  font-size: .78em; padding: .14em .4em; border-radius: 4px;
+  background: var(--panel); border: 1px solid var(--line); box-decoration-break: clone; -webkit-box-decoration-break: clone;
+}
+body[data-font="mono"] #editor .milkdown .ProseMirror :not(pre) > code { font-size: .88em; }
+@media (max-width: 640px) {
+  #editor .milkdown .ProseMirror pre { font-size: 13px; padding: 12px 14px; }
+}
